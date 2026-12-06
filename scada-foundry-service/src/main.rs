@@ -1,17 +1,14 @@
 pub mod api;
 pub mod config;
-pub mod connectors;
 mod context;
 pub mod core;
 pub mod error;
-pub mod iccp;
-mod model;
+pub mod model;
+pub mod subsystems;
 pub mod webservice;
 
-use der_parser::oid;
-use num_bigint::BigInt;
 use std::{
-    collections::{HashMap, VecDeque, hash_map::Entry},
+    collections::VecDeque,
     net::SocketAddr,
     sync::Arc,
 };
@@ -42,19 +39,25 @@ use tower_http::{
     trace::{DefaultMakeSpan, TraceLayer},
 };
 use tracing::{error, warn};
-use uuid::{Uuid, uuid};
+use uuid::Uuid;
 
 use crate::{
-    api::ScadaFoundryEvent::{self, AcseListenerReport, IccpDataPointUpdate},
-    config::{
-        ApplicationConfiguration,
-        acse::{AcseAeTitle, AcseIdentityParameters, AcseListener},
+    api::ScadaFoundryEvent::{self, AcseListenerReport},
+    config::{ApplicationConfiguration, acse::AcseListener},
+    subsystems::{
+        acse::{
+            model::{AcseListenerOperationalReport, AcseListenerRegistration},
+            subsystem::AcseSubsystem,
+        },
+        iccp::{
+            model::{
+                IccpAssociation, IccpAssociationOperationalSource,
+                IccpAssociationSource::{self, Called},
+                IccpOperationalAssociation, IccpServerAssociationOperationalReport,
+            },
+            subsystem::IccpSubsystem,
+        },
     },
-    connectors::{
-        acse::{AcseListenerOperationalReport, AcseListenerRegistration, AcseSubsystem},
-        iccp::{IccpServerAssociationOperationalReport, IccpSubsystem},
-    },
-    iccp::api::{IccpAssociation, IccpServerOperationalAssociation},
 };
 
 /// SCADA Foundry Server
@@ -105,9 +108,38 @@ async fn main() -> Result<(), Error> {
         let mut iccp_subsystem = iccp_subsystem.write().await;
         let mut acse_subsystem = acse_subsystem.write().await;
 
-        for assocation in app_config.iccp.associations.iter() {
-            iccp_subsystem.create_server_association(assocation.clone()).await;
-            acse_subsystem.register(id, AcseListenerRegistration { id: assocation.id.clone(), name: assocation.name.clone(), subsystem_name: "iccp".into(), listener: todo!(), called: todo!(), calling: todo!() })
+        for association in app_config.iccp.associations.iter() {
+            error!("{:?}", association);
+            match &association.source {
+                IccpAssociationSource::Calling { host, port } => {
+                    let mut operational_association: IccpOperationalAssociation = association.into();
+                    operational_association.source = IccpAssociationOperationalSource::Calling { host: host.clone(), port: *port };
+                    iccp_subsystem.create_association(operational_association, None).await;
+                }
+                Called { listener_id: Some(x) } => {
+                    let acse_id = x.to_owned();
+                    let subsystem_name = "iccp".to_owned();
+                    let association_id = association.id.to_owned();
+                    let association_name = association.name.to_owned();
+                    let called = association.local_data_center_parameters.clone();
+                    let calling = association.remote_data_center_parameters.clone();
+
+                    let (association_sender, association_receiver) = unbounded_channel();
+                    match acse_subsystem.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
+                        Some(acse_name) => {
+                            let mut operational_association: IccpOperationalAssociation = association.into();
+                            operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
+                            iccp_subsystem.create_association(operational_association, Some(association_receiver)).await
+                        }
+                        None => {
+                            let mut operational_association: IccpOperationalAssociation = association.into();
+                            operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
+                            iccp_subsystem.create_association(operational_association, None).await
+                        }
+                    };
+                }
+                _ => (),
+            }
         }
     }
 
@@ -296,18 +328,21 @@ async fn try_delete_acse_listener(context: WebAppContext, listener_id: String) -
 }
 
 async fn fetch_iccp_associations(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpServerAssociationOperationalReport>>) {
+    let a = context.iccp_subsystem.read().await.list_server_associations().await;
+    error!("GAZ {:?}", a);
+
     (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_server_associations().await))
 }
 
-async fn create_iccp_association(State(state): State<WebAppContext>, Json(payload): Json<IccpAssociation>) -> Result<Json<String>, StatusCode> {
-    let association: IccpAssociation = match payload.try_into() {
+async fn create_iccp_association(State(state): State<WebAppContext>, Json(payload): Json<IccpAssociation<IccpAssociationSource>>) -> Result<Json<String>, StatusCode> {
+    let association: IccpAssociation<_> = match payload.try_into() {
         Ok(association) => association,
         Err(_) => return WebServiceResult::internal_error("An error occurred that should not be possible.".into()).into(),
     };
     return try_create_iccp_association(state, association).await.into();
 }
 
-async fn try_create_iccp_association(state: WebAppContext, mut association: IccpAssociation) -> WebServiceResult<Json<String>> {
+async fn try_create_iccp_association(state: WebAppContext, mut association: IccpAssociation<IccpAssociationSource>) -> WebServiceResult<Json<String>> {
     let mut config = state.config.write().await;
     if let Some(_) = config.iccp.associations.iter().find(|x| x.name == association.name) {
         return WebServiceResult::bad_reqeust("An association with the given name already exists".into());
@@ -328,7 +363,30 @@ async fn try_create_iccp_association(state: WebAppContext, mut association: Iccp
     };
     drop(config);
 
-    state.iccp_subsystem.write().await.create_server_association(association).await;
+    if let Called { listener_id: Some(x) } = &association.source {
+        let acse_id = x.to_owned();
+        let subsystem_name = "iccp".to_owned();
+        let association_id = association.id.to_owned();
+        let association_name = association.name.to_owned();
+        let called = association.local_data_center_parameters.clone();
+        let calling = association.remote_data_center_parameters.clone();
+
+        let (association_sender, association_receiver) = unbounded_channel();
+        match state.acse_subsystem.write().await.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
+            Some(acse_name) => {
+                let mut operational_association: IccpOperationalAssociation = (&association).into();
+                operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
+                state.iccp_subsystem.write().await.create_association(operational_association, Some(association_receiver)).await
+            }
+            None => {
+                let mut operational_association: IccpOperationalAssociation = (&association).into();
+                operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
+                state.iccp_subsystem.write().await.create_association(operational_association, None).await
+            }
+        };
+    } else {
+        // TODO Calling
+    }
     WebServiceResult::success(Json(id))
 }
 
@@ -361,7 +419,7 @@ pub struct AcseListenerReportMessage {
 #[serde(rename_all = "camelCase")]
 pub struct IccpAssociationStateMessage {
     pub kind: String,
-    pub data: IccpServerOperationalAssociation,
+    pub data: IccpServerAssociationOperationalReport,
 }
 
 async fn handle_socket(mut socket: WebSocket, context: WebAppContext) {
@@ -394,7 +452,7 @@ async fn handle_socket(mut socket: WebSocket, context: WebAppContext) {
                             socket.send(Message::Text(serde_json::to_string_pretty(&data).unwrap().into())).await.unwrap()
                         },
 
-                        IccpDataPointUpdate(_iccp_data_point_value) => (),
+                        // IccpDataPointUpdate(_iccp_data_point_value) => (),
                         ScadaFoundryEvent::IccpServerAssociationReport(iccp_assocaition_operational_report) => todo!(),
                     }
                 },

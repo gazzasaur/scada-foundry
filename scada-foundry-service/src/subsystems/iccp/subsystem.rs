@@ -1,0 +1,65 @@
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    sync::Arc,
+};
+
+use rusty_mms_service::MmsServiceAssociation;
+use tokio::sync::{RwLock, mpsc::UnboundedReceiver};
+use tracing::error;
+
+use crate::{
+    api::ScadaFoundryEvent, model::EventQueue, subsystems::iccp::{
+        model::{IccpAssociation, IccpAssociationSource, IccpOperationalAssociation, IccpServerAssociationOperationalReport}, worker::IccpAssociationManager,
+    },
+};
+
+pub struct IccpSubsystem {
+    event_listener: EventQueue,
+    associations: Arc<RwLock<HashMap<String, IccpAssociationManager>>>,
+}
+
+impl IccpSubsystem {
+    pub fn new(event_listener: EventQueue) -> Self {
+        return Self { associations: Arc::new(RwLock::new(HashMap::new())), event_listener };
+    }
+
+    pub async fn list_server_associations(&self) -> Vec<IccpServerAssociationOperationalReport> {
+        let mut reports = vec![];
+        for worker in self.associations.read().await.values() {
+            reports.push(worker.fetch_registration_report().await);
+        }
+        reports
+    }
+
+    pub async fn create_association(&mut self, association: IccpOperationalAssociation, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>) -> IccpServerAssociationOperationalReport {
+        let mut associations = self.associations.write().await;
+
+        let association_id = association.id.to_owned();
+        let worker = IccpAssociationManager::new(association, acse_receiver, self.event_listener.clone());
+        let association_record = worker.fetch_registration_report().await;
+
+        match associations.entry(association_id) {
+            Entry::Occupied(mut occupied_entry) => {
+                occupied_entry.get().close().await;
+                occupied_entry.insert(worker);
+            }
+            Entry::Vacant(vacant_entry) => {
+                vacant_entry.insert_entry(worker);
+            }
+        };
+        association_record
+    }
+
+    pub async fn close(&mut self, id: String) {
+        let mut associations = self.associations.write().await;
+
+        return match associations.entry(id.clone()) {
+            Entry::Occupied(occupied_entry) => {
+                let _ = occupied_entry.get().close().await;
+                let item = occupied_entry.remove();
+                let _ = self.event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(item.fetch_registration_report().await));
+            }
+            Entry::Vacant(_) => (),
+        };
+    }
+}

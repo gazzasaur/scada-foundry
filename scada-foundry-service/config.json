@@ -4,7 +4,7 @@
     "acseListeners": [
       {
         "id": "0b4f73e9-a945-4214-bb2d-4bd6a4fda2ca",
-        "name": "Mine1",
+        "name": "Mine2",
         "host": "0.0.0.0",
         "port": 10002
       }
@@ -17,17 +17,13 @@
         "name": "one2",
         "enabled": true,
         "version": "2000.08",
-
         "localDomain": "ld",
         "remoteDomain": "rd",
         "localBilateralTable": "lbt",
         "remoteBilateralTable": "rbt",
         "source": {
           "called": {
-            "listener": {
-              "id": "123-4-55-234",
-              "name": "123-4-55-234"
-            }
+            "listener_id": "0b4f73e9-a945-4214-bb2d-4bd6a4fda2ca"
           }
         },
         "localDataCenterParameters": {
