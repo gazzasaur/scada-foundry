@@ -5,11 +5,10 @@ use std::{
 
 use rusty_mms_service::MmsServiceAssociation;
 use tokio::sync::{RwLock, mpsc::UnboundedReceiver};
-use tracing::error;
 
 use crate::{
     api::ScadaFoundryEvent, model::EventQueue, subsystems::iccp::{
-        model::{IccpAssociation, IccpAssociationSource, IccpOperationalAssociation, IccpServerAssociationOperationalReport}, worker::IccpAssociationManager,
+        model::{IccpOperationalAssociation, IccpServerAssociationOperationalReport}, worker::IccpAssociationManager,
     },
 };
 

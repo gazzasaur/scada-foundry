@@ -7,11 +7,7 @@ pub mod model;
 pub mod subsystems;
 pub mod webservice;
 
-use std::{
-    collections::VecDeque,
-    net::SocketAddr,
-    sync::Arc,
-};
+use std::{collections::VecDeque, net::SocketAddr, sync::Arc};
 
 use anyhow::Error;
 use axum::{
@@ -52,7 +48,7 @@ use crate::{
         iccp::{
             model::{
                 IccpAssociation, IccpAssociationOperationalSource,
-                IccpAssociationSource::{self, Called},
+                IccpAssociationSource::{self, Called, Calling},
                 IccpOperationalAssociation, IccpServerAssociationOperationalReport,
             },
             subsystem::IccpSubsystem,
@@ -363,30 +359,34 @@ async fn try_create_iccp_association(state: WebAppContext, mut association: Iccp
     };
     drop(config);
 
-    if let Called { listener_id: Some(x) } = &association.source {
-        let acse_id = x.to_owned();
-        let subsystem_name = "iccp".to_owned();
-        let association_id = association.id.to_owned();
-        let association_name = association.name.to_owned();
-        let called = association.local_data_center_parameters.clone();
-        let calling = association.remote_data_center_parameters.clone();
+    match &association.source {
+        Calling { host, port } => todo!(),
+        Called { listener_id: Some(x) } => {
+            let acse_id = x.to_owned();
+            let subsystem_name = "iccp".to_owned();
+            let association_id = association.id.to_owned();
+            let association_name = association.name.to_owned();
+            let called = association.local_data_center_parameters.clone();
+            let calling = association.remote_data_center_parameters.clone();
 
-        let (association_sender, association_receiver) = unbounded_channel();
-        match state.acse_subsystem.write().await.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
-            Some(acse_name) => {
-                let mut operational_association: IccpOperationalAssociation = (&association).into();
-                operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
-                state.iccp_subsystem.write().await.create_association(operational_association, Some(association_receiver)).await
-            }
-            None => {
-                let mut operational_association: IccpOperationalAssociation = (&association).into();
-                operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
-                state.iccp_subsystem.write().await.create_association(operational_association, None).await
-            }
-        };
-    } else {
-        // TODO Calling
-    }
+            let (association_sender, association_receiver) = unbounded_channel();
+            match state.acse_subsystem.write().await.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
+                Some(acse_name) => {
+                    let mut operational_association: IccpOperationalAssociation = (&association).into();
+                    operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
+                    state.iccp_subsystem.write().await.create_association(operational_association, Some(association_receiver)).await
+                }
+                None => {
+                    let mut operational_association: IccpOperationalAssociation = (&association).into();
+                    operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
+                    state.iccp_subsystem.write().await.create_association(operational_association, None).await
+                }
+            };
+        },
+        Called { listener_id: None } => {
+            // TODO Add to config
+        }
+    };
     WebServiceResult::success(Json(id))
 }
 
