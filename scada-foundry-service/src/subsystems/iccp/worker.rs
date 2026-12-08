@@ -13,7 +13,6 @@ use tracing::error;
 
 use crate::{
     api::ScadaFoundryEvent,
-    model::EventQueue,
     subsystems::iccp::model::{IccpAssociation, IccpAssociationOperationalSource, IccpOperationalAssociation, IccpServerAssociationOperationalReport},
 };
 
@@ -24,7 +23,7 @@ pub struct IccpAssociationManager {
 }
 
 impl IccpAssociationManager {
-    pub fn new(association: IccpOperationalAssociation, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>, event_listener: EventQueue) -> Self {
+    pub fn new(association: IccpOperationalAssociation, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>, event_listener: UnboundedSender<ScadaFoundryEvent>) -> Self {
         let status = Arc::new(RwLock::new(match acse_receiver {
             Some(_) => "Initialising".into(),
             None if matches!(association.source, IccpAssociationOperationalSource::Called { listener_id: Some(_), listener_name: _ }) => "Invalid".into(),
@@ -57,11 +56,11 @@ impl IccpAssociationManager {
     }
 }
 
-async fn iccp_calling_worker(association: Arc<RwLock<IccpOperationalAssociation>>, state: Arc<RwLock<String>>, mut event_listener: EventQueue, mut notifier: UnboundedReceiver<()>) {
+async fn iccp_calling_worker(association: Arc<RwLock<IccpOperationalAssociation>>, state: Arc<RwLock<String>>, event_listener: UnboundedSender<ScadaFoundryEvent>, mut notifier: UnboundedReceiver<()>) {
     loop {
         *state.write().await = "Connecting".into();
         // TODO Registrations
-        match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(IccpServerAssociationOperationalReport { association: association.read().await.clone(), status: "Idle".into() })) {
+        match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(IccpServerAssociationOperationalReport { association: association.read().await.clone(), status: "Connecting".into() })) {
             Ok(()) => (),
             Err(_) => return,
         }
@@ -85,7 +84,7 @@ async fn iccp_calling_worker(association: Arc<RwLock<IccpOperationalAssociation>
     }
 }
 
-async fn iccp_called_worker(association: Arc<RwLock<IccpOperationalAssociation>>, state: Arc<RwLock<String>>, acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>, mut event_listener: EventQueue, mut notifier: UnboundedReceiver<()>) {
+async fn iccp_called_worker(association: Arc<RwLock<IccpOperationalAssociation>>, state: Arc<RwLock<String>>, acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>, mut event_listener: UnboundedSender<ScadaFoundryEvent>, mut notifier: UnboundedReceiver<()>) {
     loop {
         *state.write().await = "Idle".into();
         // TODO Registrations
@@ -113,7 +112,7 @@ async fn iccp_called_worker(association: Arc<RwLock<IccpOperationalAssociation>>
     }
 }
 
-async fn try_iccp_worker(association: IccpAssociation<IccpAssociationOperationalSource>, state: Arc<RwLock<String>>, event_listener: &mut EventQueue, notifier: &mut UnboundedReceiver<()>) -> Result<(), anyhow::Error> {
+async fn try_iccp_worker(association: IccpAssociation<IccpAssociationOperationalSource>, state: Arc<RwLock<String>>, event_listener: &mut UnboundedSender<ScadaFoundryEvent>, notifier: &mut UnboundedReceiver<()>) -> Result<(), anyhow::Error> {
     *state.write().await = "Opening".into();
     // TODO registrations
     match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(IccpServerAssociationOperationalReport { association: association.clone(), status: "Opening".into() })) {

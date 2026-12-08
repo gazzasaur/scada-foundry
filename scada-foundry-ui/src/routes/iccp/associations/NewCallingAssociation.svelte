@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getApplicationContext } from '$lib/contexts/ApplicationContext';
+	import { getApplicationContext } from '#lib/contexts/ApplicationContext';
 	import { Button, Heading, Input, Label, Modal, Select } from 'flowbite-svelte';
 
 	const createBlankEntry = () => {

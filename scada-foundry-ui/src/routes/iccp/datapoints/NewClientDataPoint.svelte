@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { getApplicationContext } from '$lib/contexts/ApplicationContext';
-	import type { IccpDataPoint } from '$lib/services/ScadaForgeRequestService';
+	import { getApplicationContext } from '#lib/contexts/ApplicationContext';
+	import type { IccpDataPoint } from '#lib/services/ScadaForgeRequestService';
 	import { Button, Heading, Input, Label, Modal, Select } from 'flowbite-svelte';
 
 	const createBlankEntry = (): IccpDataPoint => {

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { getApplicationContext, type ApplicationContext } from '$lib/contexts/ApplicationContext';
+	import { getApplicationContext, type ApplicationContext } from '#lib/contexts/ApplicationContext';
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PlusOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
-	import type { IccpAssociation, IccpAssociationReport, IccpDataPoint } from '$lib/services/ScadaForgeRequestService';
+	import type { IccpAssociation, IccpAssociationReport, IccpDataPoint } from '#lib/services/ScadaForgeRequestService';
 	import NewClientDataPoint from './NewClientDataPoint.svelte';
 
 	let newTaseCalled = $state(false);

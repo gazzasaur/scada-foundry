@@ -22,7 +22,6 @@ use tracing::{error, warn};
 use crate::{
     api::ScadaFoundryEvent,
     subsystems::acse::model::{AcseListenerOperationalReport, AcseListenerRegistration, AcseListenerRegistrationOperationalReport},
-    model::EventQueue,
 };
 
 type RegistrationsMap = Arc<RwLock<HashMap<String, AcseListenerRegistration>>>;
@@ -76,7 +75,7 @@ pub struct AcseListenerWorker {
 }
 
 impl AcseListenerWorker {
-    pub fn new(id: String, name: String, host: String, port: u16, event_listener: EventQueue) -> Self {
+    pub fn new(id: String, name: String, host: String, port: u16, event_listener: UnboundedSender<ScadaFoundryEvent>) -> Self {
         let status = Arc::new(RwLock::new("Idle".into()));
         let registrations = Arc::new(RwLock::new(HashMap::new()));
         let (notifier_sender, notifier_receiver) = unbounded_channel();
@@ -101,7 +100,7 @@ impl AcseListenerWorker {
         self.registrations.write().await.drain().into_iter().map(|(_, x)| x).collect()
     }
 
-    async fn acse_worker_loop(mut sub_worker: AcseListenerSubWorker, mut event_listener: EventQueue) {
+    async fn acse_worker_loop(mut sub_worker: AcseListenerSubWorker, mut event_listener: UnboundedSender<ScadaFoundryEvent>) {
         loop {
             match Self::acse_worker_loop_process(&mut sub_worker, &mut event_listener).await {
                 Ok(()) => return,
@@ -115,7 +114,7 @@ impl AcseListenerWorker {
         }
     }
 
-    async fn acse_worker_loop_process(sub_worker: &mut AcseListenerSubWorker, event_listener: &mut EventQueue) -> Result<(), AcseListenerWorkerError> {
+    async fn acse_worker_loop_process(sub_worker: &mut AcseListenerSubWorker, event_listener: &mut UnboundedSender<ScadaFoundryEvent>) -> Result<(), AcseListenerWorkerError> {
         Self::update_status_and_send_event("Opening", sub_worker, event_listener).await?;
 
         let host = &sub_worker.host;
@@ -192,7 +191,7 @@ impl AcseListenerWorker {
         Ok(())
     }
 
-    async fn update_status_and_send_event(status: &str, sub_worker: &mut AcseListenerSubWorker, event_listener: &mut EventQueue) -> Result<(), AcseListenerWorkerError> {
+    async fn update_status_and_send_event(status: &str, sub_worker: &mut AcseListenerSubWorker, event_listener: &mut UnboundedSender<ScadaFoundryEvent>) -> Result<(), AcseListenerWorkerError> {
         *sub_worker.status.write().await = status.into();
         event_listener.send(ScadaFoundryEvent::AcseListenerReport(sub_worker.fetch_registration_report().await)).map_err(|_| AcseListenerWorkerError::Closed)?;
         Ok(())

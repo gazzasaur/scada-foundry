@@ -1,10 +1,47 @@
+use der_parser::Oid;
 use rusty_mms_service::MmsServiceAssociation;
 use serde::{Deserialize, Serialize};
+use serde_with::serde_as;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::config::acse::AcseIdentityParameters;
-
 pub type AssociationQueue = UnboundedSender<Box<dyn MmsServiceAssociation>>;
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AcseAeTitle {
+    #[serde(serialize_with = "serialise_oid", deserialize_with = "deserialise_oid")]
+    pub ap_title: Oid<'static>,
+
+    #[serde(serialize_with = "serialise_bigint", deserialize_with = "deserialise_bigint")]
+    pub ae_qualifier: BigInt,
+}
+
+#[serde_as]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcseIdentityParameters {
+    #[serde_as(as = "Option<serde_with::hex::Hex>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tsap_id: Option<Vec<u8>>,
+
+    #[serde_as(as = "Option<serde_with::hex::Hex>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_selector: Option<Vec<u8>>,
+
+    #[serde_as(as = "Option<serde_with::hex::Hex>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presentation_selector: Option<Vec<u8>>,
+
+    pub ae_title: AcseAeTitle,
+
+    #[serde_as(as = "Option<serde_with::hex::Hex>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ap_invocation_identifier: Option<Vec<u8>>,
+    
+    #[serde_as(as = "Option<serde_with::hex::Hex>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ae_invocation_identifier: Option<Vec<u8>>,
+}
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { getApplicationContext, type ApplicationContext } from '$lib/contexts/ApplicationContext';
+	import { getApplicationContext, type ApplicationContext } from '#lib/contexts/ApplicationContext';
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PenOutline, PlusOutline, TrashBinOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
-	import type { AcseListener, AcseListenerReport, IccpAssociation, IccpAssociationReport } from '$lib/services/ScadaForgeRequestService';
+	import type { AcseListener, AcseListenerReport, IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
 	import NewAcseListener from './EditAcseListener.svelte';
 	import EditAcseListener from './EditAcseListener.svelte';
 	import DeleteAcseListener from './DeleteAcseListener.svelte';

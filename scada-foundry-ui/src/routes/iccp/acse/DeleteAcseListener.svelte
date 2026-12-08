@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ApplicationContext, getApplicationContext } from '$lib/contexts/ApplicationContext';
-	import type { AcseListener, AcseListenerReport } from '$lib/services/ScadaForgeRequestService';
+	import { ApplicationContext, getApplicationContext } from '#lib/contexts/ApplicationContext';
+	import type { AcseListener, AcseListenerReport } from '#lib/services/ScadaForgeRequestService';
 	import { Button, Heading, Input, Label, Modal, Select } from 'flowbite-svelte';
 
 	let context = getApplicationContext();

@@ -1,11 +1,10 @@
 pub mod api;
 pub mod config;
 mod context;
-pub mod core;
 pub mod error;
-pub mod model;
 pub mod subsystems;
 pub mod webservice;
+pub mod utils;
 
 use std::{collections::VecDeque, net::SocketAddr, sync::Arc};
 
@@ -382,7 +381,7 @@ async fn try_create_iccp_association(state: WebAppContext, mut association: Iccp
                     state.iccp_subsystem.write().await.create_association(operational_association, None).await
                 }
             };
-        },
+        }
         Called { listener_id: None } => {
             // TODO Add to config
         }
@@ -453,7 +452,13 @@ async fn handle_socket(mut socket: WebSocket, context: WebAppContext) {
                         },
 
                         // IccpDataPointUpdate(_iccp_data_point_value) => (),
-                        ScadaFoundryEvent::IccpServerAssociationReport(iccp_assocaition_operational_report) => todo!(),
+                        ScadaFoundryEvent::IccpServerAssociationReport(iccp_assocaition_operational_report) => {
+                            let data = IccpAssociationStateMessage {
+                                kind: "IccpAssociationStateMessage".into(),
+                                data: iccp_assocaition_operational_report,
+                            };
+                            socket.send(Message::Text(serde_json::to_string_pretty(&data).unwrap().into())).await.unwrap()
+                        },
                     }
                 },
                 None => return,

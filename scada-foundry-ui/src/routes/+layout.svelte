@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import favicon from '$lib/assets/favicon.svg';
-	import scadaFoundryIcon from '$lib/assets/scada-foundry-icon.svg';
-	import scadaFoundryButtonIcon from '$lib/assets/scada-foundry-icon-transparent.svg';
+	import favicon from '#lib/assets/favicon.svg';
+	import scadaFoundryIcon from '#lib/assets/scada-foundry-icon.svg';
+	import scadaFoundryButtonIcon from '#lib/assets/scada-foundry-icon-transparent.svg';
 	import { Navbar, NavBrand, Popover, Sidebar, SidebarDropdownWrapper, SidebarGroup, SidebarItem } from 'flowbite-svelte';
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { ArrowUpDownOutline, CodeMergeOutline, ShareNodesOutline } from 'flowbite-svelte-icons';
 	import { createContext } from 'svelte';
-	import { ApplicationContext, getApplicationContext, setApplicationContext } from '$lib/contexts/ApplicationContext';
+	import { ApplicationContext, getApplicationContext, setApplicationContext } from '#lib/contexts/ApplicationContext';
 
 	let { children } = $props();
 

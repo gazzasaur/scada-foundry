@@ -1,8 +1,8 @@
-import { browser, dev } from '$app/environment';
-import { base, resolve } from '$app/paths';
+import { browser, dev } from '$app/env';
+import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { ScadaForgeRequestService } from '$lib/services/ScadaForgeRequestService';
-import { ScadaForgeStreamService } from '$lib/services/ScadaForgeStreamService';
+import { ScadaForgeRequestService } from '#lib/services/ScadaForgeRequestService';
+import { ScadaForgeStreamService } from '#lib/services/ScadaForgeStreamService';
 import { createContext } from 'svelte';
 
 export class ApplicationContext {
