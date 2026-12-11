@@ -28,7 +28,7 @@ fn default_resource() -> String {
 
 impl ApplicationConfiguration {
     pub async fn new(filename: &str) -> Self {
-        Self { filename: filename.into(), acse: AcseConfiguration { acse_listeners: vec![] }, iccp: IccpConfiguration { associations: vec![], data_points: vec![], transfer_sets: vec![] } }
+        Self { filename: filename.into(), acse: AcseConfiguration { acse_listeners: vec![] }, iccp: IccpConfiguration { associations: vec![] } }
     }
 
     pub async fn load(filename: &str) -> Result<ApplicationConfiguration, ScadaFoundryError> {

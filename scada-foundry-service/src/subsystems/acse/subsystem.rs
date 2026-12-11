@@ -4,11 +4,10 @@ use std::{
 };
 
 use futures::future::join_all;
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, mpsc::UnboundedSender};
 
 use crate::{
     api::ScadaFoundryEvent,
-    model::EventQueue,
     subsystems::acse::{
         model::{AcseListenerOperationalReport, AcseListenerRegistration},
         worker::AcseListenerWorker,
@@ -16,12 +15,12 @@ use crate::{
 };
 
 pub struct AcseSubsystem {
-    event_listener: EventQueue,
+    event_listener: UnboundedSender<ScadaFoundryEvent>,
     listeners: Arc<RwLock<HashMap<String, AcseListenerWorker>>>,
 }
 
 impl AcseSubsystem {
-    pub fn new(event_listener: EventQueue) -> Self {
+    pub fn new(event_listener: UnboundedSender<ScadaFoundryEvent>) -> Self {
         return Self { listeners: Arc::new(RwLock::new(HashMap::new())), event_listener };
     }
 

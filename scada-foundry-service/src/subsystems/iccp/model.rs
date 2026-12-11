@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::acse::AcseIdentityParameters;
+use crate::subsystems::acse::model::AcseIdentityParameters;
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

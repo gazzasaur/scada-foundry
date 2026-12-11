@@ -4,21 +4,21 @@ use std::{
 };
 
 use rusty_mms_service::MmsServiceAssociation;
-use tokio::sync::{RwLock, mpsc::UnboundedReceiver};
+use tokio::sync::{RwLock, mpsc::{UnboundedReceiver, UnboundedSender}};
 
 use crate::{
-    api::ScadaFoundryEvent, model::EventQueue, subsystems::iccp::{
+    api::ScadaFoundryEvent, subsystems::iccp::{
         model::{IccpOperationalAssociation, IccpServerAssociationOperationalReport}, worker::IccpAssociationManager,
     },
 };
 
 pub struct IccpSubsystem {
-    event_listener: EventQueue,
+    event_listener: UnboundedSender<ScadaFoundryEvent>,
     associations: Arc<RwLock<HashMap<String, IccpAssociationManager>>>,
 }
 
 impl IccpSubsystem {
-    pub fn new(event_listener: EventQueue) -> Self {
+    pub fn new(event_listener: UnboundedSender<ScadaFoundryEvent>) -> Self {
         return Self { associations: Arc::new(RwLock::new(HashMap::new())), event_listener };
     }
 
