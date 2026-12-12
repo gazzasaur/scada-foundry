@@ -38,7 +38,7 @@ use uuid::Uuid;
 
 use crate::{
     api::ScadaFoundryEvent::{self, AcseListenerReport},
-    config::{ApplicationConfiguration, acse::AcseListener},
+    config::{ApplicationConfigurationSubsystem, acse::AcseListener},
     subsystems::{
         acse::{
             model::{AcseListenerOperationalReport, AcseListenerRegistration},
@@ -66,7 +66,7 @@ struct Args {
 
 #[derive(Clone)]
 struct WebAppContext {
-    pub config: Arc<RwLock<ApplicationConfiguration>>,
+    pub config: Arc<RwLock<ApplicationConfigurationSubsystem>>,
 
     pub acse_subsystem: Arc<RwLock<AcseSubsystem>>,
     pub iccp_subsystem: Arc<RwLock<IccpSubsystem>>,
@@ -79,7 +79,7 @@ async fn main() -> Result<(), Error> {
     tracing_subscriber::fmt::init();
 
     let args = Args::parse();
-    let app_config = Arc::new(RwLock::new(ApplicationConfiguration::load(args.config_file.as_str()).await?));
+    let app_config = Arc::new(RwLock::new(ApplicationConfigurationSubsystem::load(args.config_file.as_str()).await?));
 
     let (stream_queue_sender, mut stream_queue_receiver) = unbounded_channel();
     let (global_listener_sender, mut global_listener_receiver) = unbounded_channel();

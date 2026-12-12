@@ -30,8 +30,24 @@ pub enum IccpAssociationOperationalSource {
     },
 }
 
-pub type IccpAssociationConfig = IccpAssociation<IccpAssociationSource>;
-pub type IccpOperationalAssociation = IccpAssociation<IccpAssociationOperationalSource>;
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IccpAssociationConfiguration {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub version: String,
+
+    pub local_domain: String,
+    pub remote_domain: String,
+    pub local_bilateral_table: String,
+    pub remote_bilateral_table: String,
+
+    pub source: IccpAssociationSource,
+
+    pub local_data_center_parameters: AcseIdentityParameters,
+    pub remote_data_center_parameters: AcseIdentityParameters,
+}
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

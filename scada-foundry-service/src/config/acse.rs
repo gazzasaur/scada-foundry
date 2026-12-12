@@ -14,3 +14,9 @@ pub struct AcseListener {
 pub struct AcseConfiguration {
     pub acse_listeners: Vec<AcseListener>,
 }
+
+impl Default for AcseConfiguration {
+    fn default() -> Self {
+        Self { acse_listeners: Default::default() }
+    }
+}
