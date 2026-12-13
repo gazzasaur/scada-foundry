@@ -4,17 +4,16 @@ use std::{
 };
 
 use rusty_mms_service::MmsServiceAssociation;
-use tokio::sync::{RwLock, mpsc::{UnboundedReceiver, UnboundedSender}};
-
-use crate::{
-    api::ScadaFoundryEvent, subsystems::iccp::{
-        model::{IccpOperationalAssociation, IccpServerAssociationOperationalReport}, worker::IccpAssociationManager,
-    },
+use tokio::sync::{
+    RwLock,
+    mpsc::{UnboundedReceiver, UnboundedSender},
 };
+
+use crate::{api::ScadaFoundryEvent, subsystems::iccp::{model::{IccpAssociationConfiguration, IccpAssociationOperationalReport, IccpAssociationOperationalSource}, worker::IccpAssociationWorker}};
 
 pub struct IccpSubsystem {
     event_listener: UnboundedSender<ScadaFoundryEvent>,
-    associations: Arc<RwLock<HashMap<String, IccpAssociationManager>>>,
+    associations: Arc<RwLock<HashMap<String, IccpAssociationWorker>>>,
 }
 
 impl IccpSubsystem {
@@ -22,7 +21,7 @@ impl IccpSubsystem {
         return Self { associations: Arc::new(RwLock::new(HashMap::new())), event_listener };
     }
 
-    pub async fn list_server_associations(&self) -> Vec<IccpServerAssociationOperationalReport> {
+    pub async fn list_associations(&self) -> Vec<IccpAssociationOperationalReport> {
         let mut reports = vec![];
         for worker in self.associations.read().await.values() {
             reports.push(worker.fetch_registration_report().await);
@@ -30,11 +29,19 @@ impl IccpSubsystem {
         reports
     }
 
-    pub async fn create_association(&mut self, association: IccpOperationalAssociation, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>) -> IccpServerAssociationOperationalReport {
+    pub async fn list_server_associations(&self) -> Vec<IccpAssociationOperationalReport> {
+        let mut reports = vec![];
+        for worker in self.associations.read().await.values() {
+            reports.push(worker.fetch_registration_report().await);
+        }
+        reports
+    }
+
+    pub async fn create_association(&mut self, association: IccpAssociationOperationalReport, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>) -> IccpAssociationOperationalReport {
         let mut associations = self.associations.write().await;
 
         let association_id = association.id.to_owned();
-        let worker = IccpAssociationManager::new(association, acse_receiver, self.event_listener.clone());
+        let worker = IccpAssociationWorker::new(association, acse_receiver, self.event_listener.clone());
         let association_record = worker.fetch_registration_report().await;
 
         match associations.entry(association_id) {

@@ -10,7 +10,7 @@
 		if (!!value.id) {
 			return await context.getScadaForgeRequestService().updateAcseListener(value);
 		}
-		return await context.getScadaForgeRequestService().createAcseListener(value);
+		return await context.getScadaForgeRequestService().createAcseListener(value.name, value.host, value.port);
 	}
 
 	let processing =  $state(false);

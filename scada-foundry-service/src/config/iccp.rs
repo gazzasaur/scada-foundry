@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::subsystems::iccp::model::{IccpAssociation, IccpAssociationConfiguration, IccpAssociationSource};
+use crate::subsystems::iccp::model::IccpAssociationConfiguration;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IccpConfiguration {
     pub associations: Vec<IccpAssociationConfiguration>,

@@ -19,7 +19,7 @@
 	let itemsBacklog = [];
 
 	function updateAcseListenerReport(report: AcseListenerReport, override: boolean) {
-		let existingReport = acseListeners.find((x) => (x.id == report.id));
+		let existingReport = acseListeners.find((x) => x.id == report.id);
 
 		if (!!existingReport && override) {
 			Object.assign(existingReport, report);
@@ -63,7 +63,22 @@
 	</div>
 	<P class="mb-2">ACSE is used by MMS to establish associations between endpoints. Listeners need to be pre-created as the underlying TCP port can be shared between associations and even between different protocols.</P>
 
-	<AcseListenerTable {loading} {acseListeners}></AcseListenerTable>
+	<AcseListenerTable
+		{loading}
+		{acseListeners}
+		onUpdate={(acseListener) => {
+			let target = acseListeners.find((x) => x.id == acseListener.id);
+			if (!!target) {
+				Object.assign(target, acseListener);
+			}
+		}}
+		onDelete={(id) => {
+			let target = acseListeners.find((x) => x.id == id);
+			if (!!target) {
+				target.status = 'Deleted';
+			}
+		}}
+	></AcseListenerTable>
 </div>
 
-<EditAcseListener bind:open={newAcseListener}></EditAcseListener>
+<EditAcseListener bind:open={newAcseListener} onsuccess={(value: AcseListenerReport) => acseListeners.push(value)}></EditAcseListener>

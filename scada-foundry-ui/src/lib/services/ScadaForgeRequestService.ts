@@ -84,8 +84,8 @@ export class ScadaForgeRequestService {
 		return this.fromJson(await (await fetch(`${this.url}/fetchacselisteners`)).text()) as Array<AcseListenerReport>;
 	}
 
-	public async createAcseListener(listener: AcseListener): Promise<AcseListenerReport> {
-		return (await this.postWithResult(`${this.url}/createacselistener`, listener)) as AcseListenerReport;
+	public async createAcseListener(name: string, host: string, port: number): Promise<AcseListenerReport> {
+		return (await this.postWithResult(`${this.url}/createacselistener`, { name, host, port })) as AcseListenerReport;
 	}
 
 	public async updateAcseListener(listener: AcseListener): Promise<AcseListenerReport> {

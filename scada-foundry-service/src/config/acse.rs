@@ -9,7 +9,7 @@ pub struct AcseListener {
     pub port: u16,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcseConfiguration {
     pub acse_listeners: Vec<AcseListener>,

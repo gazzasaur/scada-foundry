@@ -4,7 +4,7 @@
 	import { Button, Heading, Input, Label, Modal, Select } from 'flowbite-svelte';
 
 	let context = getApplicationContext();
-	let { open = $bindable(false), existing = $bindable() } = $props();
+	let { open = $bindable(false), existing = $bindable(), onsuccess = (id: string) => {} } = $props();
 </script>
 
 <Modal title="ACSE Listener" form class="border" {open} outsideclose={false} onclose={() => (open = false)}>
@@ -16,6 +16,7 @@
 			color="blue"
 			onclick={async () => {
 				await context.getScadaForgeRequestService().deleteAcseListener(existing.id);
+				onsuccess(existing.id);
 				open = false;
 			}}>Confirm</Button
 		>

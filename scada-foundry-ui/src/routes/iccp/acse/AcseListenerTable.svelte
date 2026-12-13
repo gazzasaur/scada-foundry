@@ -16,7 +16,7 @@
 
 	let applicationContext = getApplicationContext();
 
-	let { loading, acseListeners }: { loading: boolean; acseListeners: Array<AcseListenerReport> } = $props();
+	let { loading, acseListeners, onUpdate, onDelete }: { loading: boolean; acseListeners: Array<AcseListenerReport>, onUpdate: (listener: AcseListenerReport) => void, onDelete: (id: string) => void } = $props();
 </script>
 
 <Table>
@@ -62,16 +62,16 @@
 		{/each}
 		{#if loading}
 			<TableBodyRow>
-				<TableBodyCell class="text-center" colspan={5}><Spinner class="m-auto" type="bars" color="blue" /></TableBodyCell>
+				<TableBodyCell class="text-center" colspan={6}><Spinner class="m-auto" type="bars" color="blue" /></TableBodyCell>
 			</TableBodyRow>
 		{/if}
 		{#if !loading && acseListeners.length == 0}
 			<TableBodyRow>
-				<TableBodyCell class="text-center" colspan={5}>Empty</TableBodyCell>
+				<TableBodyCell class="text-center" colspan={6}>Empty</TableBodyCell>
 			</TableBodyRow>
 		{/if}
 	</TableBody>
 </Table>
 
-<EditAcseListener bind:open={editAcseListener} existing={editAcseListenerValue} onsuccess={() => {}}></EditAcseListener>
-<DeleteAcseListener bind:open={deleteAcseListener} existing={editAcseListenerValue}></DeleteAcseListener>
+<EditAcseListener bind:open={editAcseListener} existing={editAcseListenerValue} onsuccess={(value: AcseListenerReport) => onUpdate(value)}></EditAcseListener>
+<DeleteAcseListener bind:open={deleteAcseListener} existing={editAcseListenerValue} onsuccess={(id: string) => onDelete(id)}></DeleteAcseListener>

@@ -1,6 +1,4 @@
-use crate::{
-    subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::IccpServerAssociationOperationalReport},
-};
+use crate::subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::IccpAssociationOperationalReport};
 
 #[derive(Clone)]
 pub enum ScadaFoundryEvent {
@@ -9,7 +7,7 @@ pub enum ScadaFoundryEvent {
     // IccpAssociationUpdate(IccpServerOperationalAssociation),
     // IccpDataPointUpdate(IccpDataPointValue),
 
-    IccpServerAssociationReport(IccpServerAssociationOperationalReport),
+    IccpServerAssociationReport(IccpAssociationOperationalReport),
 }
 
 pub struct AcseControlCentre {

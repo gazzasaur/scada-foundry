@@ -1,12 +1,12 @@
 pub mod api;
 pub mod config;
-mod context;
+mod core;
 pub mod error;
 pub mod subsystems;
-pub mod webservice;
 pub mod utils;
+pub mod webservice;
 
-use std::{collections::VecDeque, net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, time::Duration};
 
 use anyhow::Error;
 use axum::{
@@ -22,37 +22,19 @@ use axum::{
 use axum_extra::{TypedHeader, headers};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
-use tokio::{
-    join,
-    sync::{
-        RwLock,
-        mpsc::{UnboundedSender, unbounded_channel},
-    },
-};
+use tokio::{join, sync::mpsc::unbounded_channel};
 use tower_http::{
     cors::CorsLayer,
     trace::{DefaultMakeSpan, TraceLayer},
 };
 use tracing::{error, warn};
-use uuid::Uuid;
 
 use crate::{
     api::ScadaFoundryEvent::{self, AcseListenerReport},
-    config::{ApplicationConfigurationSubsystem, acse::AcseListener},
-    subsystems::{
-        acse::{
-            model::{AcseListenerOperationalReport, AcseListenerRegistration},
-            subsystem::AcseSubsystem,
-        },
-        iccp::{
-            model::{
-                IccpAssociation, IccpAssociationOperationalSource,
-                IccpAssociationSource::{self, Called, Calling},
-                IccpOperationalAssociation, IccpServerAssociationOperationalReport,
-            },
-            subsystem::IccpSubsystem,
-        },
-    },
+    config::acse::AcseListener,
+    core::ScadaFoundrySystem,
+    error::ScadaFoundryError,
+    subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::IccpAssociationOperationalReport},
 };
 
 /// SCADA Foundry Server
@@ -64,110 +46,39 @@ struct Args {
     config_file: String,
 }
 
-#[derive(Clone)]
-struct WebAppContext {
-    pub config: Arc<RwLock<ApplicationConfigurationSubsystem>>,
-
-    pub acse_subsystem: Arc<RwLock<AcseSubsystem>>,
-    pub iccp_subsystem: Arc<RwLock<IccpSubsystem>>,
-
-    pub stream_queue_sender: UnboundedSender<UnboundedSender<ScadaFoundryEvent>>,
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     tracing_subscriber::fmt::init();
 
     let args = Args::parse();
-    let app_config = Arc::new(RwLock::new(ApplicationConfigurationSubsystem::load(args.config_file.as_str()).await?));
+    let scada_foundry_system = ScadaFoundrySystem::new(args.config_file).await?;
 
-    let (stream_queue_sender, mut stream_queue_receiver) = unbounded_channel();
-    let (global_listener_sender, mut global_listener_receiver) = unbounded_channel();
+    // // TODO This lazily removes queues when events occur.
+    // // Can also call 'closed' on all the queues to remove them immediately after they are closed.
+    // let queue_worker_iccp_manager = iccp_subsystem.clone();
+    // tokio::task::spawn(async move {
+    //     let mut queues = VecDeque::new();
 
-    let acse_subsystem = Arc::new(RwLock::new(AcseSubsystem::new(global_listener_sender.clone())));
-    let iccp_subsystem = Arc::new(RwLock::new(IccpSubsystem::new(global_listener_sender.clone())));
-    let web_app_context = WebAppContext { acse_subsystem: acse_subsystem.clone(), iccp_subsystem: iccp_subsystem.clone(), config: app_config.clone(), stream_queue_sender };
-
-    {
-        let app_config = app_config.read().await;
-        let mut acse_subsystem = acse_subsystem.write().await;
-
-        for acse_listener in app_config.acse.acse_listeners.iter() {
-            match acse_listener {
-                AcseListener { id, name, host, port } => acse_subsystem.listen(id.clone(), name.clone(), host.clone(), *port).await,
-            };
-        }
-    }
-    {
-        let app_config = app_config.read().await;
-        let mut iccp_subsystem = iccp_subsystem.write().await;
-        let mut acse_subsystem = acse_subsystem.write().await;
-
-        for association in app_config.iccp.associations.iter() {
-            error!("{:?}", association);
-            match &association.source {
-                IccpAssociationSource::Calling { host, port } => {
-                    let mut operational_association: IccpOperationalAssociation = association.into();
-                    operational_association.source = IccpAssociationOperationalSource::Calling { host: host.clone(), port: *port };
-                    iccp_subsystem.create_association(operational_association, None).await;
-                }
-                Called { listener_id: Some(x) } => {
-                    let acse_id = x.to_owned();
-                    let subsystem_name = "iccp".to_owned();
-                    let association_id = association.id.to_owned();
-                    let association_name = association.name.to_owned();
-                    let called = association.local_data_center_parameters.clone();
-                    let calling = association.remote_data_center_parameters.clone();
-
-                    let (association_sender, association_receiver) = unbounded_channel();
-                    match acse_subsystem.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
-                        Some(acse_name) => {
-                            let mut operational_association: IccpOperationalAssociation = association.into();
-                            operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
-                            iccp_subsystem.create_association(operational_association, Some(association_receiver)).await
-                        }
-                        None => {
-                            let mut operational_association: IccpOperationalAssociation = association.into();
-                            operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
-                            iccp_subsystem.create_association(operational_association, None).await
-                        }
-                    };
-                }
-                _ => (),
-            }
-        }
-    }
-
-    // TODO This lazily removes queues when events occur.
-    // Can also call 'closed' on all the queues to remove them immediately after they are closed.
-    let queue_worker_iccp_manager = iccp_subsystem.clone();
-    tokio::task::spawn(async move {
-        let mut queues = VecDeque::new();
-
-        loop {
-            tokio::select! {
-                x = global_listener_receiver.recv() => match x {
-                    Some(x) => {
-                        queues = queues.drain(..).into_iter().filter_map(|q: UnboundedSender<ScadaFoundryEvent>| {
-                            match q.send(x.clone()) {
-                                Ok(()) => Some(q),
-                                Err(_) => None,
-                            }
-                        }).collect();
-                    },
-                    None => (),
-                },
-                x = stream_queue_receiver.recv() => match x {
-                    Some(x) => queues.push_back(x),
-                    None => return,
-                }
-            }
-        }
-    });
-
-    for iccp_association in app_config.write().await.iccp.associations.iter().cloned() {
-        // iccp_subsystem.write().await.create_association(iccp_association).await;
-    }
+    //     loop {
+    //         tokio::select! {
+    //             x = global_listener_receiver.recv() => match x {
+    //                 Some(x) => {
+    //                     queues = queues.drain(..).into_iter().filter_map(|q: UnboundedSender<ScadaFoundryEvent>| {
+    //                         match q.send(x.clone()) {
+    //                             Ok(()) => Some(q),
+    //                             Err(_) => None,
+    //                         }
+    //                     }).collect();
+    //                 },
+    //                 None => (),
+    //             },
+    //             x = stream_queue_receiver.recv() => match x {
+    //                 Some(x) => queues.push_back(x),
+    //                 None => return,
+    //             }
+    //         }
+    //     }
+    // });
 
     let cors = CorsLayer::permissive();
     let app = Router::new()
@@ -176,12 +87,12 @@ async fn main() -> Result<(), Error> {
         .route("/app/api/createacselistener", post(create_acse_listener))
         .route("/app/api/updateacselistener", post(update_acse_listener))
         .route("/app/api/deleteacselistener", post(delete_acse_listener))
-        .route("/app/api/fetchiccpassociations", get(fetch_iccp_associations))
-        .route("/app/api/createiccpassociation", post(create_iccp_association))
+        // .route("/app/api/fetchiccpassociations", get(fetch_iccp_associations))
+        // .route("/app/api/createiccpassociation", post(create_iccp_association))
         // .route("/app/api/fetchiccpdatapoints", get(fetch_iccp_data_points))
         // .route("/app/api/createiccpdatapoint", post(create_iccp_data_point))
         .route("/app/ws", any(ws_handler))
-        .with_state(web_app_context)
+        .with_state(scada_foundry_system)
         .layer(TraceLayer::new_for_http().make_span_with(DefaultMakeSpan::default().include_headers(true)))
         .layer(cors);
 
@@ -197,27 +108,27 @@ async fn root() -> &'static str {
     "Hello, World!"
 }
 
-enum WebServiceResult<T> {
-    Success(T),
-    BadRequest,
-    InternalError,
-}
+// enum WebServiceResult<T> {
+//     Success(T),
+//     BadRequest,
+//     InternalError,
+// }
 
-impl<T> WebServiceResult<T> {
-    pub fn success(value: T) -> Self {
-        WebServiceResult::Success(value)
-    }
+// impl<T> WebServiceResult<T> {
+//     pub fn success(value: T) -> Self {
+//         WebServiceResult::Success(value)
+//     }
 
-    pub fn bad_reqeust(message: String) -> Self {
-        error!(message);
-        WebServiceResult::BadRequest
-    }
+//     pub fn bad_reqeust(message: String) -> Self {
+//         error!(message);
+//         WebServiceResult::BadRequest
+//     }
 
-    pub fn internal_error(message: String) -> Self {
-        error!(message);
-        WebServiceResult::InternalError
-    }
-}
+//     pub fn internal_error(message: String) -> Self {
+//         error!(message);
+//         WebServiceResult::InternalError
+//     }
+// }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,185 +136,167 @@ pub struct EntityIdentifier {
     pub id: String,
 }
 
-impl<T> From<WebServiceResult<T>> for Result<T, StatusCode> {
-    fn from(value: WebServiceResult<T>) -> Self {
-        match value {
-            WebServiceResult::Success(x) => Ok(x),
-            WebServiceResult::BadRequest => Err(StatusCode::BAD_REQUEST),
-            WebServiceResult::InternalError => Err(StatusCode::INTERNAL_SERVER_ERROR),
+// impl<T> From<WebServiceResult<T>> for Result<T, StatusCode> {
+//     fn from(value: WebServiceResult<T>) -> Self {
+//         match value {
+//             WebServiceResult::Success(x) => Ok(x),
+//             WebServiceResult::BadRequest => Err(StatusCode::BAD_REQUEST),
+//             WebServiceResult::InternalError => Err(StatusCode::INTERNAL_SERVER_ERROR),
+//         }
+//     }
+// }
+
+struct ScadaFoundryResult<T> {
+    pub result: Result<T, ScadaFoundryError>,
+}
+
+impl<T> ScadaFoundryResult<T> {
+    fn new(result: Result<T, ScadaFoundryError>) -> Self {
+        Self { result }
+    }
+}
+
+impl<T> From<ScadaFoundryResult<T>> for Result<T, StatusCode> {
+    fn from(value: ScadaFoundryResult<T>) -> Self {
+        match value.result {
+            Ok(x) => Ok(x),
+            Err(ScadaFoundryError::ApplicationError(e)) => {
+                warn!("Failed to process request: {}", e);
+                Err(StatusCode::BAD_REQUEST)
+            }
         }
     }
 }
 
-async fn fetch_acse_listeners(State(context): State<WebAppContext>) -> Result<Json<Vec<AcseListenerOperationalReport>>, StatusCode> {
-    Ok(Json(context.acse_subsystem.read().await.list_listeners().await))
-}
-
-async fn create_acse_listener(State(context): State<WebAppContext>, Json(payload): Json<AcseListener>) -> Result<Json<AcseListenerOperationalReport>, StatusCode> {
-    let listener: AcseListener = match payload.try_into() {
-        Ok(x) => x,
-        Err(_) => return Err(StatusCode::BAD_REQUEST),
-    };
-    return try_create_acse_listener(context, listener).await.into();
-}
-
-async fn try_create_acse_listener(context: WebAppContext, listener: AcseListener) -> WebServiceResult<Json<AcseListenerOperationalReport>> {
-    let mut config = context.config.write().await;
-
-    let id = loop {
-        let id = Uuid::new_v4().to_string();
-        if let None = config.acse.acse_listeners.iter().find(|x| x.id == id) {
-            break id;
+impl<T> From<ScadaFoundryResult<T>> for Result<Json<T>, StatusCode> {
+    fn from(value: ScadaFoundryResult<T>) -> Self {
+        match value.result {
+            Ok(x) => Ok(Json(x)),
+            Err(ScadaFoundryError::ApplicationError(e)) => {
+                warn!("Failed to process request: {}", e);
+                Err(StatusCode::BAD_REQUEST)
+            }
         }
-    };
-
-    config.acse.acse_listeners.push(AcseListener { id: id.clone(), name: listener.name.clone(), host: listener.host.clone(), port: listener.port });
-    if let Err(e) = config.save().await {
-        return WebServiceResult::internal_error(format!("{e:?}"));
     }
-
-    // Grab the next lock before freeing the previous one.
-    let mut subsystem = context.acse_subsystem.write().await;
-    drop(config);
-
-    let record = subsystem.listen(id, listener.name, listener.host, listener.port).await;
-    WebServiceResult::Success(Json(record))
 }
 
-async fn update_acse_listener(State(context): State<WebAppContext>, Json(payload): Json<AcseListener>) -> Result<Json<AcseListenerOperationalReport>, StatusCode> {
+async fn fetch_acse_listeners(State(context): State<ScadaFoundrySystem>) -> Result<Json<Vec<AcseListenerOperationalReport>>, StatusCode> {
+    Ok(Json(context.list_acse_listeners().await))
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcseListenerRequest {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+}
+
+async fn create_acse_listener(State(context): State<ScadaFoundrySystem>, Json(payload): Json<AcseListenerRequest>) -> Result<Json<AcseListenerOperationalReport>, StatusCode> {
+    let listener: AcseListenerRequest = match payload.try_into() {
+        Ok(x) => x,
+        Err(_) => return Err(StatusCode::BAD_REQUEST),
+    };
+    ScadaFoundryResult::new(context.create_acse_listener(listener.name, listener.host, listener.port).await).into()
+}
+
+async fn update_acse_listener(State(context): State<ScadaFoundrySystem>, Json(payload): Json<AcseListener>) -> Result<Json<AcseListenerOperationalReport>, StatusCode> {
     let listener: AcseListener = match payload.try_into() {
         Ok(x) => x,
         Err(_) => return Err(StatusCode::BAD_REQUEST),
     };
-    return try_update_acse_listener(context, listener).await.into();
+    ScadaFoundryResult::new(context.update_acse_listener(listener.id, listener.name, listener.host, listener.port).await).into()
 }
 
-async fn try_update_acse_listener(context: WebAppContext, listener: AcseListener) -> WebServiceResult<Json<AcseListenerOperationalReport>> {
-    let mut config = context.config.write().await;
-
-    config.acse.acse_listeners.as_mut_slice().iter_mut().find(|x| x.id == listener.id).iter_mut().for_each(|x| {
-        x.name = listener.name.clone();
-        x.host = listener.host.clone();
-        x.port = listener.port;
-    });
-    if let Err(e) = config.save().await {
-        return WebServiceResult::internal_error(format!("{e:?}"));
-    }
-
-    // Grab the next lock before freeing the previous one.
-    let mut subsystem = context.acse_subsystem.write().await;
-    drop(config);
-
-    let record = subsystem.listen(listener.id, listener.name, listener.host, listener.port).await;
-    WebServiceResult::Success(Json(record))
-}
-
-async fn delete_acse_listener(State(context): State<WebAppContext>, Json(payload): Json<EntityIdentifier>) -> Result<(), StatusCode> {
+async fn delete_acse_listener(State(context): State<ScadaFoundrySystem>, Json(payload): Json<EntityIdentifier>) -> Result<(), StatusCode> {
     let listener: EntityIdentifier = match payload.try_into() {
         Ok(x) => x,
         Err(_) => return Err(StatusCode::BAD_REQUEST),
     };
-    try_delete_acse_listener(context, listener.id).await
+    ScadaFoundryResult::new(context.delete_acse_listener(listener.id).await).into()
 }
 
-async fn try_delete_acse_listener(context: WebAppContext, listener_id: String) -> Result<(), StatusCode> {
-    let mut config = context.config.write().await;
+// async fn fetch_iccp_associations(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpServerAssociationOperationalReport>>) {
+//     let a = context.iccp_subsystem.read().await.list_server_associations().await;
+//     error!("GAZ {:?}", a);
 
-    config.acse.acse_listeners = config.acse.acse_listeners.drain(..).filter(|x| x.id != listener_id).collect();
-    if let Err(e) = config.save().await {
-        return WebServiceResult::internal_error(format!("{e:?}")).into();
-    }
-
-    // Grab the next lock before freeing the previous one.
-    let mut subsystem = context.acse_subsystem.write().await;
-    drop(config);
-
-    subsystem.close(listener_id).await;
-    Ok(())
-}
-
-async fn fetch_iccp_associations(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpServerAssociationOperationalReport>>) {
-    let a = context.iccp_subsystem.read().await.list_server_associations().await;
-    error!("GAZ {:?}", a);
-
-    (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_server_associations().await))
-}
-
-async fn create_iccp_association(State(state): State<WebAppContext>, Json(payload): Json<IccpAssociation<IccpAssociationSource>>) -> Result<Json<String>, StatusCode> {
-    let association: IccpAssociation<_> = match payload.try_into() {
-        Ok(association) => association,
-        Err(_) => return WebServiceResult::internal_error("An error occurred that should not be possible.".into()).into(),
-    };
-    return try_create_iccp_association(state, association).await.into();
-}
-
-async fn try_create_iccp_association(state: WebAppContext, mut association: IccpAssociation<IccpAssociationSource>) -> WebServiceResult<Json<String>> {
-    let mut config = state.config.write().await;
-    if let Some(_) = config.iccp.associations.iter().find(|x| x.name == association.name) {
-        return WebServiceResult::bad_reqeust("An association with the given name already exists".into());
-    }
-
-    let id = loop {
-        let id = Uuid::new_v4().to_string();
-        if let None = config.iccp.associations.iter().find(|x| x.id == id) {
-            break id;
-        }
-    };
-    association.id = id.clone();
-    config.iccp.associations.push(association.clone());
-
-    if let Err(e) = config.save().await {
-        error!("{e}");
-        return WebServiceResult::internal_error("Failed to store association".into());
-    };
-    drop(config);
-
-    match &association.source {
-        Calling { host, port } => todo!(),
-        Called { listener_id: Some(x) } => {
-            let acse_id = x.to_owned();
-            let subsystem_name = "iccp".to_owned();
-            let association_id = association.id.to_owned();
-            let association_name = association.name.to_owned();
-            let called = association.local_data_center_parameters.clone();
-            let calling = association.remote_data_center_parameters.clone();
-
-            let (association_sender, association_receiver) = unbounded_channel();
-            match state.acse_subsystem.write().await.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
-                Some(acse_name) => {
-                    let mut operational_association: IccpOperationalAssociation = (&association).into();
-                    operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
-                    state.iccp_subsystem.write().await.create_association(operational_association, Some(association_receiver)).await
-                }
-                None => {
-                    let mut operational_association: IccpOperationalAssociation = (&association).into();
-                    operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
-                    state.iccp_subsystem.write().await.create_association(operational_association, None).await
-                }
-            };
-        }
-        Called { listener_id: None } => {
-            // TODO Add to config
-        }
-    };
-    WebServiceResult::success(Json(id))
-}
-
-// async fn fetch_iccp_data_points(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpDataPointValue>>) {
-//     (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_data_points().await))
+//     (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_server_associations().await))
 // }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WebServiceIccpDataPointSpecification {
-    pub association_id: String,
-    pub data_point_name: String,
-    pub data_point_type: String,
-    pub data_point_domain: Option<String>,
-}
+// async fn create_iccp_association(State(state): State<WebAppContext>, Json(payload): Json<IccpAssociation<IccpAssociationConfigurationSource>>) -> Result<Json<String>, StatusCode> {
+//     let association: IccpAssociation<_> = match payload.try_into() {
+//         Ok(association) => association,
+//         Err(_) => return WebServiceResult::internal_error("An error occurred that should not be possible.".into()).into(),
+//     };
+//     return try_create_iccp_association(state, association).await.into();
+// }
 
-async fn ws_handler(ws: WebSocketUpgrade, user_agent: Option<TypedHeader<headers::UserAgent>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, State(context): State<WebAppContext>) -> impl IntoResponse {
-    // Finalize the upgrade handshake
+// async fn try_create_iccp_association(state: WebAppContext, mut association: IccpAssociation<IccpAssociationConfigurationSource>) -> WebServiceResult<Json<String>> {
+//     let mut config = state.config.write().await;
+//     if let Some(_) = config.iccp.associations.iter().find(|x| x.name == association.name) {
+//         return WebServiceResult::bad_reqeust("An association with the given name already exists".into());
+//     }
+
+//     let id = loop {
+//         let id = Uuid::new_v4().to_string();
+//         if let None = config.iccp.associations.iter().find(|x| x.id == id) {
+//             break id;
+//         }
+//     };
+//     association.id = id.clone();
+//     config.iccp.associations.push(association.clone());
+
+//     if let Err(e) = config.save().await {
+//         error!("{e}");
+//         return WebServiceResult::internal_error("Failed to store association".into());
+//     };
+//     drop(config);
+
+//     match &association.source {
+//         Calling { host, port } => todo!(),
+//         Called { listener_id: Some(x) } => {
+//             let acse_id = x.to_owned();
+//             let subsystem_name = "iccp".to_owned();
+//             let association_id = association.id.to_owned();
+//             let association_name = association.name.to_owned();
+//             let called = association.local_data_center_parameters.clone();
+//             let calling = association.remote_data_center_parameters.clone();
+
+//             let (association_sender, association_receiver) = unbounded_channel();
+//             match state.acse_subsystem.write().await.register(acse_id.clone(), AcseListenerRegistration { id: association_id, name: association_name, subsystem_name, listener: association_sender, called, calling }).await {
+//                 Some(acse_name) => {
+//                     let mut operational_association: IccpOperationalAssociation = (&association).into();
+//                     operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: Some(acse_name.clone()) };
+//                     state.iccp_subsystem.write().await.create_association(operational_association, Some(association_receiver)).await
+//                 }
+//                 None => {
+//                     let mut operational_association: IccpOperationalAssociation = (&association).into();
+//                     operational_association.source = IccpAssociationOperationalSource::Called { listener_id: Some(acse_id.clone()), listener_name: None };
+//                     state.iccp_subsystem.write().await.create_association(operational_association, None).await
+//                 }
+//             };
+//         }
+//         Called { listener_id: None } => {
+//             // TODO Add to config
+//         }
+//     };
+//     WebServiceResult::success(Json(id))
+// }
+
+// // async fn fetch_iccp_data_points(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpDataPointValue>>) {
+// //     (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_data_points().await))
+// // }
+
+// #[derive(Clone, Serialize, Deserialize)]
+// #[serde(rename_all = "camelCase")]
+// pub struct WebServiceIccpDataPointSpecification {
+//     pub association_id: String,
+//     pub data_point_name: String,
+//     pub data_point_type: String,
+//     pub data_point_domain: Option<String>,
+// }
+
+async fn ws_handler(ws: WebSocketUpgrade, user_agent: Option<TypedHeader<headers::UserAgent>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, State(context): State<ScadaFoundrySystem>) -> impl IntoResponse {
     ws.on_upgrade(move |socket| handle_socket(socket, context))
 }
 
@@ -418,15 +311,15 @@ pub struct AcseListenerReportMessage {
 #[serde(rename_all = "camelCase")]
 pub struct IccpAssociationStateMessage {
     pub kind: String,
-    pub data: IccpServerAssociationOperationalReport,
+    pub data: IccpAssociationOperationalReport,
 }
 
-async fn handle_socket(mut socket: WebSocket, context: WebAppContext) {
+async fn handle_socket(mut socket: WebSocket, context: ScadaFoundrySystem) {
     let (listener_sender, mut listener_receiver) = unbounded_channel();
-    if let Err(_) = context.stream_queue_sender.send(listener_sender) {
-        warn!("Cannot subscribe to websocket listener as it has already been closed.");
-        return;
-    }
+    // if let Err(_) = context.stream_queue_sender.send(listener_sender) {
+    //     warn!("Cannot subscribe to websocket listener as it has already been closed.");
+    //     return;
+    // }
 
     loop {
         tokio::select! {

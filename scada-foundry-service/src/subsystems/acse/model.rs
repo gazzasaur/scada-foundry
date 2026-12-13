@@ -86,3 +86,9 @@ pub struct AcseListenerRegistration {
     pub called: AcseIdentityParameters,
     pub calling: AcseIdentityParameters,
 }
+
+impl AcseListenerRegistration {
+    pub fn new(id: String, name: String, subsystem_name: String, listener: AssociationQueue, called: AcseIdentityParameters, calling: AcseIdentityParameters) -> Self {
+        Self { id, name, subsystem_name, listener, called, calling }
+    }
+}

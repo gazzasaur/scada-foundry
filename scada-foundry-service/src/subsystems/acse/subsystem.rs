@@ -28,7 +28,7 @@ impl AcseSubsystem {
         join_all(self.listeners.read().await.values().map(|l| l.fetch_registration_report())).await
     }
 
-    pub async fn listen(&mut self, id: String, name: String, host: String, port: u16) -> AcseListenerOperationalReport {
+    pub async fn create_or_update_listener(&mut self, id: String, name: String, host: String, port: u16) -> AcseListenerOperationalReport {
         let mut listeners = self.listeners.write().await;
 
         return match listeners.entry(id.clone()) {
@@ -50,7 +50,7 @@ impl AcseSubsystem {
         };
     }
 
-    pub async fn close(&mut self, id: String) {
+    pub async fn shutdown_listener(&mut self, id: String) {
         let mut listeners = self.listeners.write().await;
 
         return match listeners.entry(id.clone()) {
@@ -63,7 +63,7 @@ impl AcseSubsystem {
         };
     }
 
-    pub async fn register(&mut self, id: String, registration: AcseListenerRegistration) -> Option<String> {
+    pub async fn register_with_listener(&mut self, id: String, registration: AcseListenerRegistration) -> Option<String> {
         if let Entry::Occupied(mut x) = self.listeners.write().await.entry(id.clone()) {
             let listener = x.get_mut();
             listener.register(registration).await;

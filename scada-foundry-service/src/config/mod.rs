@@ -1,4 +1,4 @@
-use std::{collections::HashMap, error::Error};
+use std::collections::{HashMap, hash_map::Entry};
 
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -15,22 +15,30 @@ pub mod acse;
 pub mod iccp;
 
 #[derive(Serialize, Deserialize)]
-pub struct ApplicationConfiguration {
-    #[serde(skip_serializing)]
-    pub filename: String,
-
-    #[serde(default = "default")]
+pub struct ApplicationConfigurations {
+    #[serde(default = "default_active_profile")]
     pub active_profile: String,
+
+    #[serde(default = "default_profiles")]
     pub profiles: HashMap<String, ApplicationConfigurationVersion>,
 }
 
-#[derive(Serialize, Deserialize)]
-pub enum ApplicationConfigurationVersion {
-    Version0(SystemApplicationConfiguration),
+pub fn default_active_profile() -> String {
+    "default".into()
+}
+
+pub fn default_profiles() -> HashMap<String, ApplicationConfigurationVersion> {
+    HashMap::from_iter(vec![("default".into(), ApplicationConfigurationVersion::Version0(ApplicationConfiguration::default()))])
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct SystemApplicationConfiguration {
+#[serde(rename_all = "camelCase")]
+pub enum ApplicationConfigurationVersion {
+    Version0(ApplicationConfiguration),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ApplicationConfiguration {
     #[serde(default)]
     pub acse: AcseConfiguration,
 
@@ -38,43 +46,55 @@ pub struct SystemApplicationConfiguration {
     pub iccp: IccpConfiguration,
 }
 
+impl Default for ApplicationConfiguration {
+    fn default() -> Self {
+        Self { acse: Default::default(), iccp: Default::default() }
+    }
+}
+
 pub struct ApplicationConfigurationSubsystem {
     pub filename: String,
-    pub configuration: ApplicationConfiguration,
 }
 
 impl ApplicationConfigurationSubsystem {
-    pub async fn new(filename: &str) -> Result<Self, ScadaFoundryError> {
-        let config_string: String = ApplicationConfigurationSubsystem::try_load_file(filename).await.map_err(to_app_error(format!("Failed to load application configuration: {filename}").as_str()))?;
-        let configuration = ApplicationConfigurationSubsystem::try_parse(config_string, filename.into()).await.map_err(to_app_error(format!("Failed to load application configuration: {filename}").as_str()))?;
-        Ok(Self { filename: filename.into(), configuration })
+    pub async fn new(filename: String) -> Self {
+        Self { filename }
     }
 
-    pub async fn fetch_active_configuration() -> ApplicationConfiguration {
+    pub async fn load_active_configuration(&self) -> Result<ApplicationConfiguration, ScadaFoundryError> {
+        let mut configuration = self.try_load_file().await.map_err(to_app_error(format!("Failed to load application configuration: {}", self.filename).as_str()))?;
 
+        match configuration.profiles.entry(configuration.active_profile.clone()) {
+            Entry::Occupied(occupied_entry) => match occupied_entry.remove() {
+                ApplicationConfigurationVersion::Version0(application_configuration) => Ok(application_configuration),
+            },
+            Entry::Vacant(_) => return Err(ScadaFoundryError::ApplicationError(format!("Failed to load active profile {}", configuration.active_profile))),
+        }
     }
 
-    pub async fn save(&self) -> Result<(), ScadaFoundryError> {
-        self.try_save(self.filename.as_str()).await.map_err(to_app_error(format!("Failed to save application configuration: {}", self.filename).as_str())).into()
-    }
+    pub async fn save_active_profile(&self, configuration: ApplicationConfiguration) -> Result<(), ScadaFoundryError> {
+        let mut current_configuration = self.try_load_file().await?;
+        let active_profile = current_configuration.active_profile.clone();
+        current_configuration.profiles.insert(active_profile, ApplicationConfigurationVersion::Version0(configuration));
 
-    async fn try_load_file(filename: &str) -> Result<String, std::io::Error> {
-        let mut file = File::open(filename).await?;
-        let mut buffer = String::new();
-        file.read_to_string(&mut buffer).await?;
-        Ok(buffer)
-    }
-
-    async fn try_parse(config_string: String, f: String) -> Result<ApplicationConfiguration, Box<dyn Error>> {
-        let mut config = tokio::task::spawn_blocking(move || serde_json::from_str::<ApplicationConfiguration>(config_string.as_str())).await??;
-        config.filename = f;
-        Ok(config)
-    }
-
-    async fn try_save(&self, filename: &str) -> Result<(), std::io::Error> {
-        let json_data = serde_json::to_string_pretty(&self.configuration)?;
-        let mut file = File::create(filename).await?;
-        file.write_all(&json_data.as_bytes()).await?;
+        let json_data = serde_json::to_string_pretty(&current_configuration).map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to serialise configuration: {}", e)))?;
+        let mut file = File::create(self.filename.clone()).await.map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to create or open configuration file {}: {}", self.filename, e)))?;
+        file.write_all(&json_data.as_bytes()).await.map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to write configuration file {}: {}", self.filename, e)))?;
         Ok(())
+    }
+
+    async fn try_load_file(&self) -> Result<ApplicationConfigurations, ScadaFoundryError> {
+        let mut file = File::open(&self.filename).await.map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to open file {}: {}", self.filename, e)))?;
+        let mut config_string = String::new();
+        file.read_to_string(&mut config_string).await.map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to read file {}: {}", self.filename, e)))?;
+        Ok(self.try_parse(config_string).await?)
+    }
+
+    async fn try_parse(&self, config_string: String) -> Result<ApplicationConfigurations, ScadaFoundryError> {
+        let task_result = match tokio::task::spawn_blocking(move || serde_json::from_str::<ApplicationConfigurations>(config_string.as_str())).await {
+            Ok(x) => x,
+            Err(e) => return Err(ScadaFoundryError::ApplicationError(format!("Failed to parse configuration {} due to an unknown processing error: {}", self.filename, e).into())),
+        };
+        task_result.map_err(|e| ScadaFoundryError::ApplicationError(format!("Failed to parse configuration {}: {}", self.filename, e).into()))
     }
 }
