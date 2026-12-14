@@ -45,6 +45,26 @@ pub enum IccpAssociationConfigurationSource {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct IccpAssociationRequest {
+    pub name: String,
+    pub enabled: bool,
+    pub version: String,
+
+    pub local_domain: String,
+    pub remote_domain: String,
+    pub local_bilateral_table_id: String,
+    pub remote_bilateral_table_id: String,
+
+    pub source: IccpAssociationOperationalSource,
+
+    pub local_data_center_parameters: AcseIdentityParameters,
+    pub remote_data_center_parameters: AcseIdentityParameters,
+
+    pub a: IccpAssociationOperationalReport
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct IccpAssociationOperationalReport {
     pub id: String,
     pub name: String,

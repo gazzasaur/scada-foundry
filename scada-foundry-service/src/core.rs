@@ -134,6 +134,14 @@ impl ScadaFoundrySystem {
         self.try_save(&configuration, &configuration_subsystem).await?;
         return Ok(result);
     }
+        
+    pub(crate) async fn create_iccp_association(&self, association: crate::subsystems::iccp::model::IccpAssociationRequest) -> Result<_, ScadaFoundryError> {
+        todo!()
+    }
+
+    pub(crate) async fn list_iccp_associations(&self) -> Vec<IccpAssociationOperationalReport> {
+        self.iccp_subsystem.read().await.list_associations().await
+    }
 
     pub async fn try_save(&self, configuration: &ApplicationConfiguration, config_subsystem: &ApplicationConfigurationSubsystem) -> Result<(), ScadaFoundryError> {
         config_subsystem.save_active_profile(configuration.clone()).await

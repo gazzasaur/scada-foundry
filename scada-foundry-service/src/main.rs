@@ -30,11 +30,7 @@ use tower_http::{
 use tracing::{error, warn};
 
 use crate::{
-    api::ScadaFoundryEvent::{self, AcseListenerReport},
-    config::acse::AcseListener,
-    core::ScadaFoundrySystem,
-    error::ScadaFoundryError,
-    subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::IccpAssociationOperationalReport},
+    api::ScadaFoundryEvent::{self, AcseListenerReport}, config::acse::AcseListener, core::ScadaFoundrySystem, error::ScadaFoundryError, subsystems::{acse::model::{AcseIdentityParameters, AcseListenerOperationalReport}, iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationRequest}},
 };
 
 /// SCADA Foundry Server
@@ -87,7 +83,7 @@ async fn main() -> Result<(), Error> {
         .route("/app/api/createacselistener", post(create_acse_listener))
         .route("/app/api/updateacselistener", post(update_acse_listener))
         .route("/app/api/deleteacselistener", post(delete_acse_listener))
-        // .route("/app/api/fetchiccpassociations", get(fetch_iccp_associations))
+        .route("/app/api/fetchiccpassociations", get(fetch_iccp_associations))
         // .route("/app/api/createiccpassociation", post(create_iccp_association))
         // .route("/app/api/fetchiccpdatapoints", get(fetch_iccp_data_points))
         // .route("/app/api/createiccpdatapoint", post(create_iccp_data_point))
@@ -168,6 +164,14 @@ impl<T> From<ScadaFoundryResult<T>> for Result<T, StatusCode> {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcseListenerRequest {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+}
+
 impl<T> From<ScadaFoundryResult<T>> for Result<Json<T>, StatusCode> {
     fn from(value: ScadaFoundryResult<T>) -> Self {
         match value.result {
@@ -182,14 +186,6 @@ impl<T> From<ScadaFoundryResult<T>> for Result<Json<T>, StatusCode> {
 
 async fn fetch_acse_listeners(State(context): State<ScadaFoundrySystem>) -> Result<Json<Vec<AcseListenerOperationalReport>>, StatusCode> {
     Ok(Json(context.list_acse_listeners().await))
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcseListenerRequest {
-    pub name: String,
-    pub host: String,
-    pub port: u16,
 }
 
 async fn create_acse_listener(State(context): State<ScadaFoundrySystem>, Json(payload): Json<AcseListenerRequest>) -> Result<Json<AcseListenerOperationalReport>, StatusCode> {
@@ -216,20 +212,17 @@ async fn delete_acse_listener(State(context): State<ScadaFoundrySystem>, Json(pa
     ScadaFoundryResult::new(context.delete_acse_listener(listener.id).await).into()
 }
 
-// async fn fetch_iccp_associations(State(context): State<WebAppContext>) -> (StatusCode, Json<Vec<IccpServerAssociationOperationalReport>>) {
-//     let a = context.iccp_subsystem.read().await.list_server_associations().await;
-//     error!("GAZ {:?}", a);
+async fn fetch_iccp_associations(State(context): State<ScadaFoundrySystem>) -> Result<Json<Vec<IccpAssociationOperationalReport>>, StatusCode> {
+    Ok(Json(context.list_iccp_associations().await))
+}
 
-//     (StatusCode::OK, Json(context.iccp_subsystem.read().await.list_server_associations().await))
-// }
-
-// async fn create_iccp_association(State(state): State<WebAppContext>, Json(payload): Json<IccpAssociation<IccpAssociationConfigurationSource>>) -> Result<Json<String>, StatusCode> {
-//     let association: IccpAssociation<_> = match payload.try_into() {
-//         Ok(association) => association,
-//         Err(_) => return WebServiceResult::internal_error("An error occurred that should not be possible.".into()).into(),
-//     };
-//     return try_create_iccp_association(state, association).await.into();
-// }
+async fn create_iccp_association(State(context): State<ScadaFoundrySystem>, Json(payload): Json<IccpAssociationRequest>) -> Result<Json<IccpAssociationOperationalReport>, StatusCode> {
+    let association: IccpAssociationRequest = match payload.try_into() {
+        Ok(x) => x,
+        Err(_) => return Err(StatusCode::BAD_REQUEST),
+    };
+    ScadaFoundryResult::new(context.create_iccp_association(association).await).into()
+}
 
 // async fn try_create_iccp_association(state: WebAppContext, mut association: IccpAssociation<IccpAssociationConfigurationSource>) -> WebServiceResult<Json<String>> {
 //     let mut config = state.config.write().await;
