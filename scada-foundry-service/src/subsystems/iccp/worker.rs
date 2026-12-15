@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use der_parser::{Oid, nom::Into};
+use der_parser::Oid;
 use rand::random_range;
 use rusty_acse::{AcseRequestInformation, AeQualifier, ApTitle, RustyOsiSingleValueAcseInitiatorIsoStack};
 use rusty_copp::{CoppConnectionInformation, RustyCoppInitiatorIsoStack};
@@ -21,10 +21,7 @@ use tracing::error;
 
 use crate::{
     api::ScadaFoundryEvent,
-    subsystems::{
-        acse::model::AcseIdentityParameters,
-        iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus},
-    },
+    subsystems::iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus},
 };
 
 pub struct IccpAssociationState {
@@ -40,6 +37,7 @@ impl IccpAssociationState {
 
 enum IccpAssociationWorkerMessage {
     FetchState { response: UnboundedSender<IccpAssociationOperationalStatus> },
+    Close,
 }
 
 pub struct IccpAssociationWorker {
@@ -61,7 +59,7 @@ impl IccpAssociationWorker {
                 tokio::task::spawn(iccp_calling_worker(host.into(), *port, Arc::new(RwLock::new(association.clone())), status.clone(), event_listener, notifier_receiver));
                 Self { assocaition: association.clone(), notifier: notifier_sender }
             }
-            IccpAssociationOperationalSource::Called { listener_id, listener_name } => {
+            IccpAssociationOperationalSource::Called { listener_id: _, listener_name: _ } => {
                 let (notifier_sender, notifier_receiver) = unbounded_channel();
                 if let Some(x) = acse_receiver {
                     tokio::task::spawn(iccp_called_worker(Arc::new(RwLock::new(association.clone())), status.clone(), x, event_listener, notifier_receiver));
@@ -76,7 +74,7 @@ impl IccpAssociationWorker {
     }
 
     pub async fn close(&self) {
-        // let _ = self.notifier.send(());
+        let _ = self.notifier.send(IccpAssociationWorkerMessage::Close);
         self.notifier.closed().await;
     }
 }
@@ -119,9 +117,9 @@ async fn try_iccp_calling_worker(
     host: &String,
     port: u16,
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
-    state: Arc<RwLock<String>>,
+    _state: Arc<RwLock<String>>,
     event_listener: UnboundedSender<ScadaFoundryEvent>,
-    notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
+    _notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
 ) -> Result<(), anyhow::Error> {
     let tpkt_connection = TcpTpktConnection::connect(format!("{host}:{port}").parse()?).await?;
     let cotp_connection = RustyCotpConnection::<TcpTpktReader, TcpTpktWriter>::initiate(
@@ -168,13 +166,13 @@ async fn try_iccp_calling_worker(
     loop {
         for message in iccp_association.receive_message().await? {
             match message {
-                IccpMessage::Read(read_operation) => {}
-                IccpMessage::StartTransferSet(start_transfer_set_operation) => todo!(),
-                IccpMessage::CreateDataSet(create_data_set_operation) => todo!(),
-                IccpMessage::GetDataSetNames(get_data_set_names_operation) => todo!(),
-                IccpMessage::GetNextDsTransferSet(get_next_ds_transfer_set_operation) => todo!(),
-                IccpMessage::IccpTransferSetReport(iccp_transfer_set_report) => todo!(),
-                IccpMessage::MmsMessage(mms_service_message) => todo!(),
+                IccpMessage::Read(_read_operation) => {}
+                IccpMessage::StartTransferSet(_start_transfer_set_operation) => todo!(),
+                IccpMessage::CreateDataSet(_create_data_set_operation) => todo!(),
+                IccpMessage::GetDataSetNames(_get_data_set_names_operation) => todo!(),
+                IccpMessage::GetNextDsTransferSet(_get_next_ds_transfer_set_operation) => todo!(),
+                IccpMessage::IccpTransferSetReport(_iccp_transfer_set_report) => todo!(),
+                IccpMessage::MmsMessage(_mms_service_message) => todo!(),
             }
         }
     }
@@ -183,7 +181,7 @@ async fn try_iccp_calling_worker(
 async fn iccp_called_worker(
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
     state: Arc<RwLock<String>>,
-    acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>,
+    _acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>,
     mut event_listener: UnboundedSender<ScadaFoundryEvent>,
     mut notifier: UnboundedReceiver<IccpAssociationWorkerMessage>,
 ) {

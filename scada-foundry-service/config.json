@@ -4,10 +4,57 @@
     "default": {
       "version0": {
         "acse": {
-          "acseListeners": []
+          "acseListeners": [
+            {
+              "id": "8ee53c2c-f036-42ba-a443-36e018200397",
+              "name": "Gaz3",
+              "host": "0.0.0.0",
+              "port": 10002
+            }
+          ]
         },
         "iccp": {
-          "associations": []
+          "associations": [
+            {
+              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
+              "name": "Gaz",
+              "enabled": true,
+              "version": "2000.08",
+              "localDomain": "ASD",
+              "remoteDomain": "ASD",
+              "localBilateralTableId": "ASD",
+              "remoteBilateralTableId": "ASD",
+              "source": {
+                "calling": {
+                  "host": "127.0.0.1",
+                  "port": 10002
+                }
+              },
+              "localDataCenterParameters": {
+                "tsapId": "00",
+                "sessionSelector": "00",
+                "presentationSelector": "00",
+                "aeTitle": {
+                  "apTitle": "1.2.3.4.3",
+                  "aeQualifier": 1234
+                }
+              },
+              "remoteDataCenterParameters": {
+                "tsapId": "00",
+                "sessionSelector": "00",
+                "presentationSelector": "00",
+                "aeTitle": {
+                  "apTitle": "1.2.3.4.5",
+                  "aeQualifier": 1234
+                }
+              },
+              "localPoints": {},
+              "localDevices": {},
+              "remotePoints": {},
+              "remoteDevices": {},
+              "datasets": {}
+            }
+          ]
         }
       }
     }

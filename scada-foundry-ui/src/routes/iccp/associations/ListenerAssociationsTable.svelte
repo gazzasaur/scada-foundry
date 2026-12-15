@@ -3,10 +3,10 @@
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PlusOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
-	import NewCallingAssociation from './NewCallingAssociation.svelte';
+	import NewCallingAssociation from './EditCallingAssociation.svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
 	import type { IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
-	import NewCalledAssociation from './NewCalledAssociation.svelte';
+	import NewCalledAssociation from './EditCalledAssociation.svelte';
 
 	let newTaseCalled = $state(false);
 	let newTaseCalling = $state(false);

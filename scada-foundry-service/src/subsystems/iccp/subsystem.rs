@@ -8,8 +8,9 @@ use tokio::sync::{
     RwLock,
     mpsc::{UnboundedReceiver, UnboundedSender},
 };
+use tracing::warn;
 
-use crate::{api::ScadaFoundryEvent, subsystems::iccp::{model::{IccpAssociationConfiguration, IccpAssociationOperationalReport, IccpAssociationOperationalSource}, worker::IccpAssociationWorker}};
+use crate::{api::ScadaFoundryEvent, subsystems::iccp::{model::IccpAssociationOperationalReport, worker::IccpAssociationWorker}};
 
 pub struct IccpSubsystem {
     event_listener: UnboundedSender<ScadaFoundryEvent>,
@@ -37,14 +38,13 @@ impl IccpSubsystem {
         reports
     }
 
-    pub async fn create_association(&mut self, association: IccpAssociationOperationalReport, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>) -> IccpAssociationOperationalReport {
+    pub async fn create_or_update_association(&mut self, association: IccpAssociationOperationalReport, acse_receiver: Option<UnboundedReceiver<Box<dyn MmsServiceAssociation>>>) -> IccpAssociationOperationalReport {
         let mut associations = self.associations.write().await;
-
-        let association_id = association.id.to_owned();
-        let worker = IccpAssociationWorker::new(association, acse_receiver, self.event_listener.clone());
+        
+        let worker = IccpAssociationWorker::new(association.clone(), acse_receiver, self.event_listener.clone());
         let association_record = worker.fetch_registration_report().await;
 
-        match associations.entry(association_id) {
+        match associations.entry(association.id) {
             Entry::Occupied(mut occupied_entry) => {
                 occupied_entry.get().close().await;
                 occupied_entry.insert(worker);
@@ -56,6 +56,7 @@ impl IccpSubsystem {
         association_record
     }
 
+    // TODO Should separate close into stop and delete
     pub async fn close(&mut self, id: String) {
         let mut associations = self.associations.write().await;
 

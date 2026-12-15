@@ -8,9 +8,9 @@ export interface AcseAeTitle {
 }
 
 export interface AcseIdentityParameters {
-	tsapId?: String;
-	sessionSelector?: String;
-	presentationSelector?: String;
+	tsapId?: string;
+	sessionSelector?: string;
+	presentationSelector?: string;
 	aeTitle: AcseAeTitle;
 }
 
@@ -27,23 +27,6 @@ export interface IccpAssociationSource {
 		host: string;
 		port: number;
 	};
-}
-
-export interface IccpAssociation {
-	id: string;
-	name: string;
-	version: string;
-	enabled: boolean;
-
-	localDomain: string;
-	remoteDomain: string;
-	localBilateralTable: string;
-	remoteBilateralTable: string;
-
-	source: IccpAssociationSource;
-
-	localDataCenterParameters: AcseIdentityParameters;
-	remoteDataCenterParameters: AcseIdentityParameters;
 }
 
 export interface AcseListener {
@@ -65,9 +48,80 @@ export interface AcseListenerReport {
 	registrations: Array<AcseListenerRegistration>;
 }
 
+export interface CalledIccpAssociationConfigurationSource {
+	listener_id: string;
+}
+
+export interface CallingIccpAssociationConfigurationSource {
+	host: string;
+	port: number;
+}
+
+export type IccpAssociationConfigurationSource = { called: CalledIccpAssociationConfigurationSource } | { calling: CallingIccpAssociationConfigurationSource };
+
+export interface CalledIccpAssociationOperationalSource {
+	listener_id: string;
+	listener_name: string;
+}
+
+export interface CallingIccpAssociationOperationalSource {
+	host: string;
+	port: number;
+}
+
+export type IccpAssociationOperationalSource = { called: CalledIccpAssociationOperationalSource } | { calling: CallingIccpAssociationOperationalSource };
+
+export interface CreateIccpAssociationRequest {
+	name: string;
+	enabled: boolean;
+	version: string;
+	localDomain: string;
+	remoteDomain: string;
+	localBilateralTableId: string;
+	remoteBilateralTableId: string;
+	source: IccpAssociationConfigurationSource;
+	localDataCenterParameters: AcseIdentityParameters;
+	remoteDataCenterParameters: AcseIdentityParameters;
+}
+
+export interface IccpAssociation {
+	id: string;
+	name: string;
+	version: string;
+	enabled: boolean;
+
+	localDomain: string;
+	remoteDomain: string;
+	localBilateralTableId: string;
+	remoteBilateralTableId: string;
+
+	source: IccpAssociationSource;
+
+	localDataCenterParameters: AcseIdentityParameters;
+	remoteDataCenterParameters: AcseIdentityParameters;
+}
 export interface IccpAssociationReport {
-	association: IccpAssociation;
-	status: string;
+	id: string;
+	name: string;
+	version: string;
+	enabled: boolean;
+
+	localDomain: string;
+	remoteDomain: string;
+	localBilateralTableId: string;
+	remoteBilateralTableId: string;
+
+	source: IccpAssociationOperationalSource;
+
+	localDataCenterParameters: AcseIdentityParameters;
+	remoteDataCenterParameters: AcseIdentityParameters;
+
+	status: OperationalStatus;
+}
+
+export interface OperationalStatus {
+	name: string,
+	reason: String,
 }
 
 export interface IccpDataPoint {
@@ -100,18 +154,20 @@ export class ScadaForgeRequestService {
 		return this.fromJson(await (await fetch(`${this.url}/fetchiccpassociations`)).text()) as Array<IccpAssociationReport>;
 	}
 
-	public async fetchIccpDatapoints(): Promise<Array<IccpAssociation>> {
-		return (await (await fetch(`${this.url}/fetchiccpdatapoints`)).json()) as Array<IccpDataPoint>;
+	public async createIccpAssociation(association: CreateIccpAssociationRequest): Promise<IccpAssociationReport> {
+		return (await this.postWithResult(`${this.url}/createiccpassociation`, association)) as IccpAssociationReport;
 	}
 
-	public async createIccpAssociation(association: IccpAssociation): Promise<String> {
-		return await (
-			await fetch(`${this.url}/createiccpassociation`, {
-				method: 'POST',
-				headers: { 'Content-type': 'application/json' },
-				body: this.toJson(association)
-			})
-		).text();
+	public async updateIccpAssociation(association: IccpAssociation): Promise<IccpAssociationReport> {
+		return (await this.postWithResult(`${this.url}/updateiccpassociation`, association)) as IccpAssociationReport;
+	}
+
+	public async deleteIccpAssociation(id: string): Promise<void> {
+		return await this.postWithoutResult(`${this.url}/deleteiccpassociation`, { id: id });
+	}
+
+	public async fetchIccpDatapoints(): Promise<Array<IccpAssociation>> {
+		return (await (await fetch(`${this.url}/fetchiccpdatapoints`)).json()) as Array<IccpDataPoint>;
 	}
 
 	public async fetchIccpDataPoints(): Promise<Array<IccpDataPoint>> {

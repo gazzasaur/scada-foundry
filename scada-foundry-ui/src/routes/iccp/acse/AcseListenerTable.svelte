@@ -12,11 +12,10 @@
 	let editAcseListener = $state(false);
 	let deleteAcseListener = $state(false);
 	let editAcseListenerValue = $state<undefined | AcseListener>(undefined);
-	let editedAcseListener = $state({ id: '', name: '', hoost: '', port: 0 });
 
 	let applicationContext = getApplicationContext();
 
-	let { loading, acseListeners, onUpdate, onDelete }: { loading: boolean; acseListeners: Array<AcseListenerReport>, onUpdate: (listener: AcseListenerReport) => void, onDelete: (id: string) => void } = $props();
+	let { loading, acseListeners, onUpdate, onDelete }: { loading: boolean; acseListeners: Array<AcseListenerReport>; onUpdate: (listener: AcseListenerReport) => void; onDelete: (id: string) => void } = $props();
 </script>
 
 <Table>

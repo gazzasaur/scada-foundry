@@ -3,6 +3,9 @@ name = "scada-foundry-service"
 version = "0.1.0"
 edition = "2024"
 
+[registry]
+global-min-publish-age = "3 days"
+
 [dependencies]
 rusty-mms = { git = "https://github.com/gazzasaur/rusty-iccp", version = "*" }
 rusty-acse = { git = "https://github.com/gazzasaur/rusty-iccp", version = "*" }

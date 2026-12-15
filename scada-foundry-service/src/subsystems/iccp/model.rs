@@ -30,17 +30,26 @@ pub struct IccpAssociationConfiguration {
     pub datasets: HashMap<String, IccpDataSetConfiguration>,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub enum IccpAssociationConfigurationSource {
-    Calling {
-        host: String,
-        port: u16,
-    },
-    Called {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        listener_id: Option<String>,
-    },
+impl IccpAssociationConfiguration {
+    pub fn generate_report(&self, listener_name: Option<String>) -> IccpAssociationOperationalReport {
+        IccpAssociationOperationalReport {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            enabled: self.enabled,
+            version: self.version.clone(),
+            local_domain: self.local_domain.clone(),
+            remote_domain: self.remote_domain.clone(),
+            local_bilateral_table_id: self.local_bilateral_table_id.clone(),
+            remote_bilateral_table_id: self.remote_bilateral_table_id.clone(),
+            source: match &self.source {
+                IccpAssociationConfigurationSource::Calling { host, port } => IccpAssociationOperationalSource::Calling { host: host.clone(), port: *port },
+                IccpAssociationConfigurationSource::Called { listener_id } => IccpAssociationOperationalSource::Called { listener_id: listener_id.clone(), listener_name: listener_name.clone() },
+            },
+            local_data_center_parameters: self.local_data_center_parameters.clone(),
+            remote_data_center_parameters: self.remote_data_center_parameters.clone(),
+            status: IccpAssociationOperationalStatus { name: "Idle".into(), reason: "".into() },
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -55,12 +64,117 @@ pub struct IccpAssociationRequest {
     pub local_bilateral_table_id: String,
     pub remote_bilateral_table_id: String,
 
-    pub source: IccpAssociationOperationalSource,
+    pub source: IccpAssociationConfigurationSource,
 
     pub local_data_center_parameters: AcseIdentityParameters,
     pub remote_data_center_parameters: AcseIdentityParameters,
+}
 
-    pub a: IccpAssociationOperationalReport
+impl IccpAssociationRequest {
+    pub fn generate_config(&self, id: String) -> IccpAssociationConfiguration {
+        IccpAssociationConfiguration {
+            id,
+            name: self.name.to_owned(),
+            enabled: self.enabled,
+            version: self.version.to_owned(),
+            local_domain: self.local_domain.to_owned(),
+            remote_domain: self.remote_domain.to_owned(),
+            local_bilateral_table_id: self.local_bilateral_table_id.to_owned(),
+            remote_bilateral_table_id: self.remote_bilateral_table_id.to_owned(),
+            source: self.source.clone(),
+            local_data_center_parameters: self.local_data_center_parameters.to_owned(),
+            remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
+
+            local_points: HashMap::new(),
+            local_devices: HashMap::new(),
+            remote_points: HashMap::new(),
+            remote_devices: HashMap::new(),
+            datasets: HashMap::new(),
+        }
+    }
+
+    pub fn generate_report(&self, id: String, listener_name: Option<String>) -> IccpAssociationOperationalReport {
+        IccpAssociationOperationalReport {
+            id,
+            status: IccpAssociationOperationalStatus { name: "Idle".into(), reason: "".into() },
+            name: self.name.to_owned(),
+            enabled: self.enabled,
+            version: self.version.to_owned(),
+            local_domain: self.local_domain.to_owned(),
+            remote_domain: self.remote_domain.to_owned(),
+            local_bilateral_table_id: self.local_bilateral_table_id.to_owned(),
+            remote_bilateral_table_id: self.remote_bilateral_table_id.to_owned(),
+            source: match &self.source {
+                IccpAssociationConfigurationSource::Calling { host, port } => IccpAssociationOperationalSource::Calling { host: host.to_owned(), port: *port },
+                IccpAssociationConfigurationSource::Called { listener_id } => IccpAssociationOperationalSource::Called { listener_id: listener_id.to_owned(), listener_name },
+            },
+            local_data_center_parameters: self.local_data_center_parameters.to_owned(),
+            remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateIccpAssociationRequest {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub version: String,
+
+    pub local_domain: String,
+    pub remote_domain: String,
+    pub local_bilateral_table_id: String,
+    pub remote_bilateral_table_id: String,
+
+    pub source: IccpAssociationConfigurationSource,
+
+    pub local_data_center_parameters: AcseIdentityParameters,
+    pub remote_data_center_parameters: AcseIdentityParameters,
+}
+
+impl UpdateIccpAssociationRequest {
+    pub fn generate_config(&self) -> IccpAssociationConfiguration {
+        IccpAssociationConfiguration {
+            id: self.id.to_owned(),
+            name: self.name.to_owned(),
+            enabled: self.enabled,
+            version: self.version.to_owned(),
+            local_domain: self.local_domain.to_owned(),
+            remote_domain: self.remote_domain.to_owned(),
+            local_bilateral_table_id: self.local_bilateral_table_id.to_owned(),
+            remote_bilateral_table_id: self.remote_bilateral_table_id.to_owned(),
+            source: self.source.clone(),
+            local_data_center_parameters: self.local_data_center_parameters.to_owned(),
+            remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
+
+            local_points: HashMap::new(),
+            local_devices: HashMap::new(),
+            remote_points: HashMap::new(),
+            remote_devices: HashMap::new(),
+            datasets: HashMap::new(),
+        }
+    }
+
+    pub fn generate_report(&self, listener_name: Option<String>) -> IccpAssociationOperationalReport {
+        IccpAssociationOperationalReport {
+            id: self.id.to_owned(),
+            status: IccpAssociationOperationalStatus { name: "Idle".into(), reason: "".into() },
+            name: self.name.to_owned(),
+            enabled: self.enabled,
+            version: self.version.to_owned(),
+            local_domain: self.local_domain.to_owned(),
+            remote_domain: self.remote_domain.to_owned(),
+            local_bilateral_table_id: self.local_bilateral_table_id.to_owned(),
+            remote_bilateral_table_id: self.remote_bilateral_table_id.to_owned(),
+            source: match &self.source {
+                IccpAssociationConfigurationSource::Calling { host, port } => IccpAssociationOperationalSource::Calling { host: host.to_owned(), port: *port },
+                IccpAssociationConfigurationSource::Called { listener_id } => IccpAssociationOperationalSource::Called { listener_id: listener_id.to_owned(), listener_name },
+            },
+            local_data_center_parameters: self.local_data_center_parameters.to_owned(),
+            remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -84,26 +198,17 @@ pub struct IccpAssociationOperationalReport {
     pub status: IccpAssociationOperationalStatus,
 }
 
-impl IccpAssociationOperationalReport {
-    pub fn new(config: &IccpAssociationConfiguration, listener_name: Option<String>) -> Self {
-        Self {
-            id: config.id.to_owned(),
-            name: config.id.to_owned(),
-            enabled: config.enabled,
-            version: config.version.to_owned(),
-            local_domain: config.version.to_owned(),
-            remote_domain: config.version.to_owned(),
-            local_bilateral_table_id: config.version.to_owned(),
-            remote_bilateral_table_id: config.version.to_owned(),
-            source: match &config.source {
-                IccpAssociationConfigurationSource::Calling { host, port } => IccpAssociationOperationalSource::Calling { host: host.to_owned(), port: *port },
-                IccpAssociationConfigurationSource::Called { listener_id } => IccpAssociationOperationalSource::Called { listener_id: listener_id.to_owned(), listener_name: listener_name.to_owned() },
-            },
-            local_data_center_parameters: config.local_data_center_parameters.clone(),
-            remote_data_center_parameters: config.remote_data_center_parameters.clone(),
-            status: IccpAssociationOperationalStatus { name: "Idle".into(), reason: "".into() },
-        }
-    }
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum IccpAssociationConfigurationSource {
+    Calling {
+        host: String,
+        port: u16,
+    },
+    Called {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        listener_id: Option<String>,
+    },
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]

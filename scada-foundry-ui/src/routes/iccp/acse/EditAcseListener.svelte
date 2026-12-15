@@ -13,7 +13,6 @@
 		return await context.getScadaForgeRequestService().createAcseListener(value.name, value.host, value.port);
 	}
 
-	let processing =  $state(false);
 	let context = getApplicationContext();
 	let listener = $state(createBlankEntry());
 	let { open = $bindable(false), existing = undefined, onsuccess = (value: AcseListenerReport) => {} } = $props();

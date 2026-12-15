@@ -3,10 +3,10 @@
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PenOutline, PlusOutline, TrashBinOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
-	import NewCallingAssociation from './NewCallingAssociation.svelte';
+	import NewCallingAssociation from './EditCallingAssociation.svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
 	import type { IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
-	import NewCalledAssociation from './NewCalledAssociation.svelte';
+	import NewCalledAssociation from './EditCalledAssociation.svelte';
 
 	let newTaseCalled = $state(false);
 	let newTaseCalling = $state(false);
@@ -19,6 +19,7 @@
 	<TableHead>
 		<TableHeadCell></TableHeadCell>
 		<TableHeadCell>Name</TableHeadCell>
+		<TableHeadCell>Enabled</TableHeadCell>
 		<TableHeadCell>Version</TableHeadCell>
 		<TableHeadCell>Listener</TableHeadCell>
 		<TableHeadCell>Side</TableHeadCell>
@@ -35,7 +36,7 @@
 		{#each serverAssociations as associationState}
 			<TableBodyRow>
 				<TableBodyCell class="w-1" rowspan={2}>
-					{#if associationState.status != 'Deleted'}
+					{#if associationState.status.name != 'Deleted'}
 						<PenOutline
 							class="inline cursor-pointer pr-0.5"
 							onclick={() => {
@@ -51,28 +52,29 @@
 						/>
 					{/if}
 				</TableBodyCell>
-				<TableBodyCell rowspan={2}>{associationState.association.name}</TableBodyCell>
-				<TableBodyCell rowspan={2}>{associationState.association.version}</TableBodyCell>
-				<TableBodyCell rowspan={2}>{associationState.association.source.called?.listener?.name}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{associationState.name}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{associationState.version}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{associationState.enabled}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{'called' in associationState.source ? associationState.source.called.listener_name : ''}</TableBodyCell>
 				<TableBodyCell>Local</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDomain}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localBilateralTable}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDataCenterParameters.aeTitle.apTitle}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDataCenterParameters.aeTitle.aeQualifier}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDataCenterParameters.presentationSelector}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDataCenterParameters.sessionSelector}</TableBodyCell>
-				<TableBodyCell>{associationState.association.localDataCenterParameters.tsapId}</TableBodyCell>
-				<TableBodyCell rowspan={2}>{associationState.status}</TableBodyCell>
+				<TableBodyCell>{associationState.localDomain}</TableBodyCell>
+				<TableBodyCell>{associationState.localBilateralTableId}</TableBodyCell>
+				<TableBodyCell>{associationState.localDataCenterParameters.aeTitle.apTitle}</TableBodyCell>
+				<TableBodyCell>{associationState.localDataCenterParameters.aeTitle.aeQualifier}</TableBodyCell>
+				<TableBodyCell>{associationState.localDataCenterParameters.presentationSelector}</TableBodyCell>
+				<TableBodyCell>{associationState.localDataCenterParameters.sessionSelector}</TableBodyCell>
+				<TableBodyCell>{associationState.localDataCenterParameters.tsapId}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{associationState.status.name}</TableBodyCell>
 			</TableBodyRow>
 			<TableBodyRow>
 				<TableBodyCell>Remote</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDomain}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteBilateralTable}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDataCenterParameters.aeTitle.apTitle}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDataCenterParameters.aeTitle.aeQualifier}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDataCenterParameters.presentationSelector}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDataCenterParameters.sessionSelector}</TableBodyCell>
-				<TableBodyCell>{associationState.association.remoteDataCenterParameters.tsapId}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDomain}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteBilateralTableId}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDataCenterParameters.aeTitle.apTitle}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDataCenterParameters.aeTitle.aeQualifier}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDataCenterParameters.presentationSelector}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDataCenterParameters.sessionSelector}</TableBodyCell>
+				<TableBodyCell>{associationState.remoteDataCenterParameters.tsapId}</TableBodyCell>
 			</TableBodyRow>
 		{/each}
 		{#if loading}

@@ -42,7 +42,7 @@ impl AcseSubsystem {
                 listener_record
             }
             Entry::Vacant(vacant_entry) => {
-                let mut new_entry = AcseListenerWorker::new(id, name, host, port, self.event_listener.clone());
+                let new_entry = AcseListenerWorker::new(id, name, host, port, self.event_listener.clone());
                 let listener_record = new_entry.fetch_registration_report().await;
                 vacant_entry.insert_entry(new_entry);
                 listener_record

@@ -3,12 +3,13 @@
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PlusOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
-	import NewCallingAssociation from './NewCallingAssociation.svelte';
+	import NewCallingAssociation from './EditCallingAssociation.svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
 	import type { IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
-	import NewCalledAssociation from './NewCalledAssociation.svelte';
+	import NewCalledAssociation from './EditCalledAssociation.svelte';
 	import CalledAssociationsTable from './CalledAssociationsTable.svelte';
 	import CallingAssociationsTable from './CallingAssociationsTable.svelte';
+	import EditCallingAssociation from './EditCallingAssociation.svelte';
 
 	let newTaseCalled = $state(false);
 	let newTaseCalling = $state(false);
@@ -16,14 +17,14 @@
 
 	let loading = $state(true);
 	let associations = $state<Array<IccpAssociationReport>>([]);
-	let clientAssociations = $derived(associations.filter((state) => Object.keys(state.association.source).includes('calling')));
-	let serverAssociations = $derived(associations.filter((state) => Object.keys(state.association.source).includes('called')));
+	let clientAssociations = $derived(associations.filter((state) => Object.keys(state.source).includes('calling')));
+	let serverAssociations = $derived(associations.filter((state) => Object.keys(state.source).includes('called')));
 
-	let listenerId = '';
+	let associationId = '';
 	let itemsBacklog = [];
 
 	function updateIccpAssociationReport(report: IccpAssociationReport, override: boolean) {
-		let existingReport = associations.find((x) => (x.association.id == report.association.id));
+		let existingReport = associations.find((x) => x.id == report.id);
 
 		if (!!existingReport && override) {
 			Object.assign(existingReport, report);
@@ -36,8 +37,8 @@
 
 	// TODO This may cause out of order updates. Need to process websocket events after fetch.
 	onMount(async () => {
-		// listenerId = applicationContext.getScadaForgeStreamService().addListener((message) => {
-		// 	if (message.kind != 'IccpAssociationReportMessage') {
+		// associationId = applicationContext.getScadaForgeStreamService().addListener((message) => {
+		// 	if (message.kind != 'AcseListenerReportMessage') {
 		// 		return;
 		// 	}
 		// 	updateIccpAssociationReport(message.data, true);
@@ -45,7 +46,6 @@
 
 		try {
 			for (let report of await applicationContext.getScadaForgeRequestService().fetchIccpAssociations()) {
-				console.log(report);
 				updateIccpAssociationReport(report, false);
 			}
 			loading = false;
@@ -54,11 +54,11 @@
 		}
 	});
 
-	// onDestroy(async () => {
-	// 	if (!!listenerId) {
-	// 		applicationContext.getScadaForgeStreamService().removeListener(listenerId);
-	// 	}
-	// });
+	onDestroy(async () => {
+		if (!!associationId) {
+			applicationContext.getScadaForgeStreamService().removeListener(associationId);
+		}
+	});
 
 	// // TODO This may cause out of order updates. Need to process websocket events after fetch.
 	// onMount(async () => {
@@ -101,7 +101,23 @@
 				<Heading tag="h3">Calling Associations</Heading>
 				<Button color="blue" onclick={() => (newTaseCalling = true)}>Create</Button>
 			</div>
-			<CallingAssociationsTable {loading} {clientAssociations}></CallingAssociationsTable>
+			<CallingAssociationsTable
+				{loading}
+				{clientAssociations}
+				onUpdate={(association) => {
+					let target = associations.find((x) => x.id == association.id);
+					if (!!target) {
+						Object.assign(target, association);
+					}
+				}}
+				onDelete={(id) => {
+					let target = associations.find((x) => x.id == id);
+					if (!!target) {
+						target.status.name = 'Deleted';
+						target.status.reason = '';
+					}
+				}}
+			></CallingAssociationsTable>
 		</TabItem>
 		<TabItem title="Called">
 			<div class="mb-2 flex justify-between">
@@ -113,5 +129,10 @@
 	</Tabs>
 </div>
 
-<NewCallingAssociation bind:open={newTaseCalling} />
+<EditCallingAssociation
+	bind:open={newTaseCalling}
+	onsuccess={(value: IccpAssociationReport) => {
+		associations.push(value);
+	}}
+/>
 <NewCalledAssociation bind:open={newTaseCalled} />
