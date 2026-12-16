@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use rusty_iccp::IccpScopedIdentifier;
 use serde::{Deserialize, Serialize};
 
 use crate::subsystems::acse::model::AcseIdentityParameters;
@@ -201,10 +202,12 @@ pub struct IccpAssociationOperationalReport {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub enum IccpAssociationConfigurationSource {
+    #[serde(rename_all = "camelCase")]
     Calling {
         host: String,
         port: u16,
     },
+    #[serde(rename_all = "camelCase")]
     Called {
         #[serde(skip_serializing_if = "Option::is_none")]
         listener_id: Option<String>,
@@ -214,10 +217,12 @@ pub enum IccpAssociationConfigurationSource {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub enum IccpAssociationOperationalSource {
+    #[serde(rename_all = "camelCase")]
     Calling {
         host: String,
         port: u16,
     },
+    #[serde(rename_all = "camelCase")]
     Called {
         #[serde(skip_serializing_if = "Option::is_none")]
         listener_id: Option<String>,
@@ -244,9 +249,16 @@ pub enum IccpDeviceConfiguration {
     Binary,
 }
 
+#[derive(Clone, Serialize, Deserialize, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum IccpIdentifier {
+    Vcc { name: String },
+    Icc { domain: String, name: String },
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct IccpDataSetConfiguration {
-    pub remote_points: HashMap<String, IccpPointConfiguration>,
+    pub name: String,
+    pub points: HashMap<IccpIdentifier, IccpPointConfiguration>,
     pub transfer_sets: Vec<IccpTransferSetConfiguration>,
 }
 

@@ -10,6 +10,7 @@
 	import CalledAssociationsTable from './CalledAssociationsTable.svelte';
 	import CallingAssociationsTable from './CallingAssociationsTable.svelte';
 	import EditCallingAssociation from './EditCallingAssociation.svelte';
+	import EditCalledAssociation from './EditCalledAssociation.svelte';
 
 	let newTaseCalled = $state(false);
 	let newTaseCalling = $state(false);
@@ -124,7 +125,23 @@
 				<Heading tag="h3">Called Associations</Heading>
 				<Button color="blue" onclick={() => (newTaseCalled = true)}>Create</Button>
 			</div>
-			<CalledAssociationsTable {loading} {serverAssociations}></CalledAssociationsTable>
+			<CalledAssociationsTable
+				{loading}
+				{serverAssociations}
+				onUpdate={(association) => {
+					let target = associations.find((x) => x.id == association.id);
+					if (!!target) {
+						Object.assign(target, association);
+					}
+				}}
+				onDelete={(id) => {
+					let target = associations.find((x) => x.id == id);
+					if (!!target) {
+						target.status.name = 'Deleted';
+						target.status.reason = '';
+					}
+				}}
+			></CalledAssociationsTable>
 		</TabItem>
 	</Tabs>
 </div>
@@ -135,4 +152,9 @@
 		associations.push(value);
 	}}
 />
-<NewCalledAssociation bind:open={newTaseCalled} />
+<EditCalledAssociation
+	bind:open={newTaseCalled}
+	onsuccess={(value: IccpAssociationReport) => {
+		associations.push(value);
+	}}
+/>

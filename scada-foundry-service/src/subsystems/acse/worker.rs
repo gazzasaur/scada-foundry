@@ -93,6 +93,10 @@ impl AcseListenerWorker {
         self.registrations.write().await.insert(registration.id.clone(), registration);
     }
 
+    pub async fn deregister(&mut self, id: &String) {
+        self.registrations.write().await.remove(id);
+    }
+
     pub async fn drain_registrations(&mut self) -> Vec<AcseListenerRegistration> {
         let _ = self.notifier.send(());
         self.notifier.closed().await;

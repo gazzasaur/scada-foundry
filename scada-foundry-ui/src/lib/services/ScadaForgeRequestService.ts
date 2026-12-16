@@ -49,7 +49,7 @@ export interface AcseListenerReport {
 }
 
 export interface CalledIccpAssociationConfigurationSource {
-	listener_id: string;
+	listenerId: string;
 }
 
 export interface CallingIccpAssociationConfigurationSource {
@@ -60,8 +60,8 @@ export interface CallingIccpAssociationConfigurationSource {
 export type IccpAssociationConfigurationSource = { called: CalledIccpAssociationConfigurationSource } | { calling: CallingIccpAssociationConfigurationSource };
 
 export interface CalledIccpAssociationOperationalSource {
-	listener_id: string;
-	listener_name: string;
+	listenerId: string;
+	listenerName: string;
 }
 
 export interface CallingIccpAssociationOperationalSource {

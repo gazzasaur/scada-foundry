@@ -7,7 +7,7 @@
           "acseListeners": [
             {
               "id": "8ee53c2c-f036-42ba-a443-36e018200397",
-              "name": "Gaz3",
+              "name": "Ga2",
               "host": "0.0.0.0",
               "port": 10002
             }
@@ -16,11 +16,49 @@
         "iccp": {
           "associations": [
             {
-              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
-              "name": "Gaz",
+              "id": "685273c4-157c-42f3-a52b-29fa4d2c581e",
+              "name": "Gazza Called",
               "enabled": true,
               "version": "2000.08",
-              "localDomain": "ASD",
+              "localDomain": "GAZ",
+              "remoteDomain": "GAZ",
+              "localBilateralTableId": "GAZ",
+              "remoteBilateralTableId": "GAZ",
+              "source": {
+                "called": {
+                  "listenerId": "8ee53c2c-f036-42ba-a443-36e018200397"
+                }
+              },
+              "localDataCenterParameters": {
+                "tsapId": "00",
+                "sessionSelector": "00",
+                "presentationSelector": "00",
+                "aeTitle": {
+                  "apTitle": "1.2.3.4",
+                  "aeQualifier": 1234
+                }
+              },
+              "remoteDataCenterParameters": {
+                "tsapId": "00",
+                "sessionSelector": "00",
+                "presentationSelector": "00",
+                "aeTitle": {
+                  "apTitle": "1.2.3.4",
+                  "aeQualifier": 1234
+                }
+              },
+              "localPoints": {},
+              "localDevices": {},
+              "remotePoints": {},
+              "remoteDevices": {},
+              "datasets": {}
+            },
+            {
+              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
+              "name": "Gaz3",
+              "enabled": true,
+              "version": "2000.08",
+              "localDomain": "ASD2",
               "remoteDomain": "ASD",
               "localBilateralTableId": "ASD",
               "remoteBilateralTableId": "ASD",
@@ -35,7 +73,7 @@
                 "sessionSelector": "00",
                 "presentationSelector": "00",
                 "aeTitle": {
-                  "apTitle": "1.2.3.4.3",
+                  "apTitle": "1.2.3.4",
                   "aeQualifier": 1234
                 }
               },
@@ -44,7 +82,7 @@
                 "sessionSelector": "00",
                 "presentationSelector": "00",
                 "aeTitle": {
-                  "apTitle": "1.2.3.4.5",
+                  "apTitle": "1.2.3.4",
                   "aeQualifier": 1234
                 }
               },

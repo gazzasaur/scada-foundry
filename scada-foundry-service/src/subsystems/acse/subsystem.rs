@@ -71,4 +71,11 @@ impl AcseSubsystem {
         }
         None
     }
+
+    pub async fn deregister_with_listener(&mut self, id: String) {
+        if let Entry::Occupied(mut x) = self.listeners.write().await.entry(id.clone()) {
+            let listener = x.get_mut();
+            listener.deregister(&id).await;
+        }
+    }
 }

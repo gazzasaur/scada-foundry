@@ -4,7 +4,7 @@ use tokio::sync::{
     RwLock,
     mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
-use tracing::warn;
+use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::{
@@ -125,7 +125,8 @@ impl ScadaFoundrySystem {
         let mut configuration = self.configuration.write().await;
         let configuration_subsystem = self.config_subsystem.read().await;
         let mut acse_subsystem = self.acse_subsystem.write().await;
-        let result = self.try_update_acse_listener(&mut configuration, &mut acse_subsystem, id, name, host, port).await?;
+        let mut iccp_subsystem = self.iccp_subsystem.write().await;
+        let result = self.try_update_acse_listener(&mut configuration, &mut acse_subsystem, &mut iccp_subsystem, id, name, host, port).await?;
         self.try_save(&configuration, &configuration_subsystem).await?;
         Ok(result)
     }
@@ -189,16 +190,50 @@ impl ScadaFoundrySystem {
         Ok(acse_subsystem.create_or_update_listener(id, name, host, port).await)
     }
 
-    async fn try_update_acse_listener(&self, configuration: &mut ApplicationConfiguration, acse_subsystem: &mut AcseSubsystem, id: String, name: String, host: String, port: u16) -> Result<AcseListenerOperationalReport, ScadaFoundryError> {
+    async fn try_update_acse_listener(
+        &self,
+        configuration: &mut ApplicationConfiguration,
+        acse_subsystem: &mut AcseSubsystem,
+        iccp_subsystem: &mut IccpSubsystem,
+        id: String,
+        name: String,
+        host: String,
+        port: u16,
+    ) -> Result<AcseListenerOperationalReport, ScadaFoundryError> {
         if let Some(_) = configuration.acse.acse_listeners.iter().find(|x| x.name == name && x.id != id) {
             return Err(ScadaFoundryError::ApplicationError(format!("An ACSE listener already exists with the name {}.", name)));
         }
         configuration.acse.acse_listeners.retain_mut(|x| x.id != id);
         configuration.acse.acse_listeners.push(AcseListener { id: id.to_owned(), name: name.to_owned(), host: host.to_owned(), port });
-        Ok(acse_subsystem.create_or_update_listener(id, name, host, port).await)
+        let acse_listener = acse_subsystem.create_or_update_listener(id.to_owned(), name.to_owned(), host, port).await;
+        for iccp_association in configuration.iccp.associations.iter() {
+            if let IccpAssociationConfigurationSource::Called { listener_id: Some(listener_id) } = &iccp_association.source
+                && listener_id == &(id.to_owned())
+            {
+                let (s, r) = unbounded_channel();
+                let acse_registration =
+                    AcseListenerRegistration::new(id.to_owned(), iccp_association.name.to_owned(), "iccp".into(), s, iccp_association.local_data_center_parameters.to_owned(), iccp_association.remote_data_center_parameters.to_owned());
+                acse_subsystem.register_with_listener(id.to_owned(), acse_registration).await;
+                iccp_subsystem.create_or_update_association(iccp_association.generate_report(Some(name.to_owned())), Some(r)).await;
+            }
+        }
+        Ok(acse_listener)
     }
 
     async fn try_delete_acse_listener(&self, configuration: &mut ApplicationConfiguration, acse_subsystem: &mut AcseSubsystem, id: String) -> Result<(), ScadaFoundryError> {
+        if configuration
+            .iccp
+            .associations
+            .iter()
+            .filter(|x| match &x.source {
+                IccpAssociationConfigurationSource::Calling { host, port } => false,
+                IccpAssociationConfigurationSource::Called { listener_id } => listener_id == &Some(id.to_owned()),
+            })
+            .last()
+            .is_some()
+        {
+            return Err(ScadaFoundryError::ApplicationError("Cannot delete an ACSE listener while ICCP associations are attached".into()));
+        }
         acse_subsystem.shutdown_listener(id.to_owned()).await;
         configuration.acse.acse_listeners.retain_mut(|x| x.id != id);
         Ok(())
@@ -207,13 +242,13 @@ impl ScadaFoundrySystem {
     async fn try_create_iccp_association(
         &self,
         mut configuration: &mut ApplicationConfiguration,
-        _acse_subsystem: &mut AcseSubsystem,
+        mut acse_subsystem: &mut AcseSubsystem,
         mut iccp_subsystem: &mut IccpSubsystem,
         iccp_request: &IccpAssociationRequest,
     ) -> Result<IccpAssociationOperationalReport, ScadaFoundryError> {
         match &iccp_request.source {
             IccpAssociationConfigurationSource::Calling { host: _, port: _ } => self.try_create_iccp_client_association(&mut configuration, &mut iccp_subsystem, &iccp_request).await,
-            IccpAssociationConfigurationSource::Called { listener_id: _ } => todo!(),
+            IccpAssociationConfigurationSource::Called { listener_id } => self.try_create_iccp_server_association(&mut configuration, &mut acse_subsystem, &mut iccp_subsystem, listener_id.to_owned(), &iccp_request).await,
         }
     }
 
@@ -229,17 +264,55 @@ impl ScadaFoundrySystem {
         Ok(iccp_subsystem.create_or_update_association(iccp_request.generate_report(id, None), None).await)
     }
 
+    async fn try_create_iccp_server_association(
+        &self,
+        configuration: &mut ApplicationConfiguration,
+        acse_subsystem: &mut AcseSubsystem,
+        iccp_subsystem: &mut IccpSubsystem,
+        acse_id: Option<String>,
+        iccp_request: &IccpAssociationRequest,
+    ) -> Result<IccpAssociationOperationalReport, ScadaFoundryError> {
+        if let Some(_) = configuration.iccp.associations.iter().find(|x| x.name == iccp_request.name) {
+            return Err(ScadaFoundryError::ApplicationError(format!("An ICCP association already exists with the name {}.", iccp_request.name)));
+        }
+        let id = Uuid::new_v4().to_string();
+        if matches!(configuration.iccp.associations.iter().find(|x| x.id == id), Some(_)) {
+            return Err(ScadaFoundryError::ApplicationError(format!("Failed to create ICCP Association {}. Try again later.", iccp_request.name)));
+        }
+        let acse_name = match &acse_id {
+            Some(id) => match configuration.acse.acse_listeners.iter().find(|x| &x.id == id) {
+                Some(x) => Some(x.name.to_owned()),
+                None => return Err(ScadaFoundryError::ApplicationError(format!("Failed to find ACSE listener attached to ICCP association {}.", iccp_request.name))),
+            },
+            None => None,
+        };
+        configuration.iccp.associations.push(iccp_request.generate_config(id.clone()));
+
+        let acse_receiver = match &acse_id {
+            Some(acse_id) => {
+                let (s, r) = unbounded_channel();
+                let acse_registration =
+                    AcseListenerRegistration::new(id.to_owned(), iccp_request.name.to_owned(), "iccp".into(), s, iccp_request.local_data_center_parameters.to_owned(), iccp_request.remote_data_center_parameters.to_owned());
+                acse_subsystem.register_with_listener(acse_id.to_owned(), acse_registration).await;
+                Some(r)
+            }
+            None => None,
+        };
+        Ok(iccp_subsystem.create_or_update_association(iccp_request.generate_report(id, acse_name), acse_receiver).await)
+    }
+
     async fn try_update_iccp_association(
         &self,
         mut configuration: &mut ApplicationConfiguration,
-        _acse_subsystem: &mut AcseSubsystem,
+        mut acse_subsystem: &mut AcseSubsystem,
         mut iccp_subsystem: &mut IccpSubsystem,
         iccp_request: &UpdateIccpAssociationRequest,
     ) -> Result<IccpAssociationOperationalReport, ScadaFoundryError> {
-        match &iccp_request.source {
+        let a = match &iccp_request.source {
             IccpAssociationConfigurationSource::Calling { host: _, port: _ } => self.try_update_iccp_client_association(&mut configuration, &mut iccp_subsystem, &iccp_request).await,
-            IccpAssociationConfigurationSource::Called { listener_id: _ } => todo!(),
-        }
+            IccpAssociationConfigurationSource::Called { listener_id } => self.try_update_iccp_server_association(&mut configuration, &mut acse_subsystem, &mut iccp_subsystem, listener_id.to_owned(), &iccp_request).await,
+        };
+        return a;
     }
 
     async fn try_update_iccp_client_association(
@@ -248,7 +321,7 @@ impl ScadaFoundrySystem {
         iccp_subsystem: &mut IccpSubsystem,
         iccp_request: &UpdateIccpAssociationRequest,
     ) -> Result<IccpAssociationOperationalReport, ScadaFoundryError> {
-        if let Some(_) = configuration.iccp.associations.iter().find(|x| x.id != iccp_request.id) {
+        if let Some(_) = configuration.iccp.associations.iter().find(|x| x.name == iccp_request.name && x.id != iccp_request.id) {
             return Err(ScadaFoundryError::ApplicationError(format!("An ICCP association already exists with the name {}.", iccp_request.name)));
         }
         configuration.iccp.associations.retain_mut(|x| x.id != iccp_request.id);
@@ -256,8 +329,43 @@ impl ScadaFoundrySystem {
         Ok(iccp_subsystem.create_or_update_association(iccp_request.generate_report(None), None).await)
     }
 
-    async fn try_delete_iccp_association(&self, configuration: &mut ApplicationConfiguration, _acse_subsystem: &mut AcseSubsystem, iccp_subsystem: &mut IccpSubsystem, id: String) -> Result<(), ScadaFoundryError> {
+    async fn try_update_iccp_server_association(
+        &self,
+        configuration: &mut ApplicationConfiguration,
+        acse_subsystem: &mut AcseSubsystem,
+        iccp_subsystem: &mut IccpSubsystem,
+        acse_id: Option<String>,
+        iccp_request: &UpdateIccpAssociationRequest,
+    ) -> Result<IccpAssociationOperationalReport, ScadaFoundryError> {
+        if let Some(_) = configuration.iccp.associations.iter().find(|x| x.name == iccp_request.name && x.id != iccp_request.id) {
+            return Err(ScadaFoundryError::ApplicationError(format!("An ICCP association already exists with the name {}.", iccp_request.name)));
+        }
+        let acse_name = match &acse_id {
+            Some(id) => match configuration.acse.acse_listeners.iter().find(|x| &x.id == id) {
+                Some(x) => Some(x.name.to_owned()),
+                None => return Err(ScadaFoundryError::ApplicationError(format!("Failed to find ACSE listener attached to ICCP association {}.", iccp_request.name))),
+            },
+            None => None,
+        };
+        configuration.iccp.associations.retain_mut(|x| x.id != iccp_request.id);
+        configuration.iccp.associations.push(iccp_request.generate_config());
+
+        let acse_receiver = match &acse_id {
+            Some(acse_id) => {
+                let (s, r) = unbounded_channel();
+                let acse_registration =
+                    AcseListenerRegistration::new(iccp_request.id.to_owned(), iccp_request.name.to_owned(), "iccp".into(), s, iccp_request.local_data_center_parameters.to_owned(), iccp_request.remote_data_center_parameters.to_owned());
+                acse_subsystem.register_with_listener(acse_id.to_owned(), acse_registration).await;
+                Some(r)
+            }
+            None => None,
+        };
+        Ok(iccp_subsystem.create_or_update_association(iccp_request.generate_report(acse_name), acse_receiver).await)
+    }
+
+    async fn try_delete_iccp_association(&self, configuration: &mut ApplicationConfiguration, acse_subsystem: &mut AcseSubsystem, iccp_subsystem: &mut IccpSubsystem, id: String) -> Result<(), ScadaFoundryError> {
         configuration.iccp.associations.retain_mut(|x| x.id != id);
+        acse_subsystem.deregister_with_listener(id.to_owned()).await;
         iccp_subsystem.close(id).await;
         Ok(())
     }

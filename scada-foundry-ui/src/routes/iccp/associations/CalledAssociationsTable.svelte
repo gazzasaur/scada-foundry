@@ -5,14 +5,21 @@
 	import { getContext, onDestroy, onMount } from 'svelte';
 	import NewCallingAssociation from './EditCallingAssociation.svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
-	import type { IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
+	import type { AcseListenerReport, IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
 	import NewCalledAssociation from './EditCalledAssociation.svelte';
+	import EditCallingAssociation from './EditCallingAssociation.svelte';
+	import DeleteIccpAssociation from './DeleteIccpAssociation.svelte';
+	import EditCalledAssociation from './EditCalledAssociation.svelte';
 
 	let newTaseCalled = $state(false);
 	let newTaseCalling = $state(false);
 	let applicationContext = getApplicationContext();
 
-	let { loading, serverAssociations }: { loading: boolean; serverAssociations: Array<IccpAssociationReport> } = $props();
+	let editIccpAssociation = $state(false);
+	let deleteIccpAssociation = $state(false);
+	let editIccpAssociationValue = $state<undefined | IccpAssociationReport>(undefined);
+
+	let { loading, serverAssociations, onUpdate, onDelete }: { loading: boolean; serverAssociations: Array<IccpAssociationReport>; onUpdate: (association: IccpAssociationReport) => void; onDelete: (id: string) => void } = $props();
 </script>
 
 <Table>
@@ -40,22 +47,22 @@
 						<PenOutline
 							class="inline cursor-pointer pr-0.5"
 							onclick={() => {
-								// editAcseListenerValue = { ...acseListener };
-								// editAcseListener = true;
+								editIccpAssociationValue = { ...associationState };
+								editIccpAssociation = true;
 							}}
 						/><TrashBinOutline
 							class="inline cursor-pointer pl-0.5"
 							onclick={() => {
-								// editAcseListenerValue = { ...acseListener };
-								// deleteAcseListener = true;
+								editIccpAssociationValue = { ...associationState };
+								deleteIccpAssociation = true;
 							}}
 						/>
 					{/if}
 				</TableBodyCell>
 				<TableBodyCell rowspan={2}>{associationState.name}</TableBodyCell>
-				<TableBodyCell rowspan={2}>{associationState.version}</TableBodyCell>
 				<TableBodyCell rowspan={2}>{associationState.enabled}</TableBodyCell>
-				<TableBodyCell rowspan={2}>{'called' in associationState.source ? associationState.source.called.listener_name : ''}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{associationState.version}</TableBodyCell>
+				<TableBodyCell rowspan={2}>{'called' in associationState.source ? associationState.source.called.listenerName : ''}</TableBodyCell>
 				<TableBodyCell>Local</TableBodyCell>
 				<TableBodyCell>{associationState.localDomain}</TableBodyCell>
 				<TableBodyCell>{associationState.localBilateralTableId}</TableBodyCell>
@@ -89,3 +96,6 @@
 		{/if}
 	</TableBody>
 </Table>
+
+<EditCalledAssociation bind:open={editIccpAssociation} existing={editIccpAssociationValue} onsuccess={(value: IccpAssociationReport) => onUpdate(value)}></EditCalledAssociation>
+<DeleteIccpAssociation bind:open={deleteIccpAssociation} existing={editIccpAssociationValue} onsuccess={(id: string) => onDelete(id)}></DeleteIccpAssociation>
