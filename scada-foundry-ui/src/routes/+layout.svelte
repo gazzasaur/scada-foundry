@@ -78,8 +78,8 @@
 						{/snippet}
 						<SidebarItem label="ACSE Listeners" class="mt-1 mb-1" href={resolve('/iccp/acse')} />
 						<SidebarItem label="Associations" class="mt-1 mb-1" href={resolve('/iccp/associations')} />
-						<SidebarItem label="Data Points" class="mt-1 mb-1" href={resolve('/iccp/datapoints')} />
 						<SidebarItem label="Data Sets" class="mt-1 mb-1" href={resolve('/iccp/datasets')} />
+						<SidebarItem label="Data Points" class="mt-1 mb-1" href={resolve('/iccp/datapoints')} />
 						<SidebarItem label="Transfer Sets" class="mt-1 mb-1" href={resolve('/iccp/transfersets')} />
 						<SidebarItem label="Discovery" class="mt-1 mb-1" href={resolve('/iccp/discovery')} />
 					</SidebarDropdownWrapper>

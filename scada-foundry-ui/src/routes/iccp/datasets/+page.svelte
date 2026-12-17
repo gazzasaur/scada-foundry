@@ -5,6 +5,7 @@
 	import { getContext, onDestroy, onMount } from 'svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
 	import type { IccpAssociation, IccpAssociationReport, IccpDataPoint } from '#lib/services/ScadaForgeRequestService';
+	import DatasetTable from './DatasetTable.svelte';
 
 	let applicationContext = getApplicationContext();
 
@@ -34,4 +35,5 @@
 
 <div class="p-10">
 	<Heading tag="h3" class="mb-3">TASE.2 Datasets</Heading>
+	<DatasetTable loading={true} serverAssociations={[]} onUpdate={() => {}} onDelete={() => {}}></DatasetTable>
 </div>

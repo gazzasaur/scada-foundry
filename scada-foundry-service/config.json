@@ -16,17 +16,18 @@
         "iccp": {
           "associations": [
             {
-              "id": "685273c4-157c-42f3-a52b-29fa4d2c581e",
-              "name": "Gazza Called",
+              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
+              "name": "Gaz4",
               "enabled": true,
               "version": "2000.08",
-              "localDomain": "GAZ",
-              "remoteDomain": "GAZ",
-              "localBilateralTableId": "GAZ",
-              "remoteBilateralTableId": "GAZ",
+              "localDomain": "ASD2",
+              "remoteDomain": "ASD",
+              "localBilateralTableId": "ASD",
+              "remoteBilateralTableId": "ASD",
               "source": {
-                "called": {
-                  "listenerId": "8ee53c2c-f036-42ba-a443-36e018200397"
+                "calling": {
+                  "host": "127.0.0.1",
+                  "port": 10002
                 }
               },
               "localDataCenterParameters": {
@@ -54,18 +55,17 @@
               "datasets": {}
             },
             {
-              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
-              "name": "Gaz3",
+              "id": "685273c4-157c-42f3-a52b-29fa4d2c581e",
+              "name": "Gazza Called 2",
               "enabled": true,
               "version": "2000.08",
-              "localDomain": "ASD2",
-              "remoteDomain": "ASD",
-              "localBilateralTableId": "ASD",
-              "remoteBilateralTableId": "ASD",
+              "localDomain": "GAZ",
+              "remoteDomain": "GAZ",
+              "localBilateralTableId": "GAZ",
+              "remoteBilateralTableId": "GAZ",
               "source": {
-                "calling": {
-                  "host": "127.0.0.1",
-                  "port": 10002
+                "called": {
+                  "listenerId": "8ee53c2c-f036-42ba-a443-36e018200397"
                 }
               },
               "localDataCenterParameters": {
