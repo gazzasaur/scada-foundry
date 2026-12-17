@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use rusty_iccp::IccpScopedIdentifier;
+use rusty_iccp::{IccpData, IccpScopedIdentifier};
 use serde::{Deserialize, Serialize};
 
 use crate::subsystems::acse::model::AcseIdentityParameters;
@@ -195,6 +195,72 @@ pub struct IccpAssociationOperationalReport {
 
     pub local_data_center_parameters: AcseIdentityParameters,
     pub remote_data_center_parameters: AcseIdentityParameters,
+
+    pub status: IccpAssociationOperationalStatus,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum IccpDataType {
+    StateQ
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IccpDataPointConfiguration {
+    pub id: String,
+    pub name: String,
+    pub dataset: String,
+
+    pub iccp_data_type: IccpDataType,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IccpDatasetConfiguration {
+    pub id: String,
+    pub name: String,
+    pub association: String,
+
+    pub enabled: bool,
+
+    pub interval: Option<u64>,
+    pub integrity: Option<u64>,
+    pub report_by_exception: bool,
+    pub report_on_object_change: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedEntity {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IccpDatapointOperationalReport {
+    pub id: String,
+    pub name: IccpIdentifier,
+    pub dataset: NamedEntity,
+
+    pub data: IccpData,
+    pub status: IccpAssociationOperationalStatus,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IccpDatasetOperationalReport {
+    pub id: String,
+    pub name: String,
+    pub association: String,
+
+    pub enabled: bool,
+
+    pub interval: Option<u64>,
+    pub integrity: Option<u64>,
+    pub report_by_exception: bool,
+    pub report_on_object_change: bool,
 
     pub status: IccpAssociationOperationalStatus,
 }

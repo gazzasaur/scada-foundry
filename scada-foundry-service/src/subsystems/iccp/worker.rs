@@ -7,7 +7,7 @@ use rusty_copp::{CoppConnectionInformation, RustyCoppInitiatorIsoStack};
 use rusty_cosp::{CospProtocolInformation, RustyCospInitiatorIsoStack};
 use rusty_cotp::{CotpProtocolInformation, RustyCotpConnection};
 use rusty_iccp::{IccpAssociation, IccpMessage, RustyIccpAssociation};
-use rusty_mms::{MmsConnection, MmsInitiator, RustyMmsInitiatorIsoStack};
+use rusty_mms::{MmsConnection, MmsInitiator, MmsRequestInformation, RustyMmsInitiatorIsoStack};
 use rusty_mms_service::{MmsServiceAssociation, RustyMmsServiceAssociationIsoStack};
 use rusty_tpkt::{TcpTpktConnection, TcpTpktReader, TcpTpktWriter};
 use tokio::{
@@ -20,8 +20,7 @@ use tokio::{
 use tracing::error;
 
 use crate::{
-    api::ScadaFoundryEvent,
-    subsystems::iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus},
+    api::ScadaFoundryEvent, subsystems::iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus, IccpDatasetOperationalReport},
 };
 
 pub struct IccpAssociationState {
@@ -119,10 +118,45 @@ async fn try_iccp_calling_worker(
     host: &String,
     port: u16,
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
-    _state: Arc<RwLock<String>>,
+    association: Arc<RwLock<Vec<IccpDatasetOperationalReport>>>,
+    state: Arc<RwLock<String>>,
     event_listener: UnboundedSender<ScadaFoundryEvent>,
     notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
 ) -> Result<(), anyhow::Error> {
+    let mms_association = select! {
+        mms_association = try_iccp_calling_worker_connect(host, port, association.clone()) => { mms_association? }
+        _ = tokio::time::sleep(Duration::from_secs(10)) => { return Ok(()) }
+        _ = notifier.recv() => { return Ok(()) }
+    };
+    let mut iccp_association = RustyIccpAssociation::new(mms_association.clone());
+
+    *state.write().await = "Connected".into();
+    event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone()))?;
+
+    loop {
+        select! {
+            message = notifier.recv() => match message {
+                Some(IccpAssociationWorkerMessage::Close) => return Ok(()),
+                None => (),
+            },
+            messages = iccp_association.receive_message() => {
+                for message in messages? {
+                    match message {
+                        IccpMessage::Read(_read_operation) => {}
+                        IccpMessage::StartTransferSet(_start_transfer_set_operation) => todo!(),
+                        IccpMessage::CreateDataSet(_create_data_set_operation) => todo!(),
+                        IccpMessage::GetDataSetNames(_get_data_set_names_operation) => todo!(),
+                        IccpMessage::GetNextDsTransferSet(_get_next_ds_transfer_set_operation) => todo!(),
+                        IccpMessage::IccpTransferSetReport(_iccp_transfer_set_report) => todo!(),
+                        IccpMessage::MmsMessage(_mms_service_message) => todo!(),
+                    }
+                }
+            }
+        }
+    }
+}
+
+async fn try_iccp_calling_worker_connect(host: &String, port: u16, association: Arc<RwLock<IccpAssociationOperationalReport>>) -> Result<Box<dyn MmsServiceAssociation>, anyhow::Error> {
     let tpkt_connection = TcpTpktConnection::connect(format!("{host}:{port}").parse()?).await?;
     let cotp_connection = RustyCotpConnection::<TcpTpktReader, TcpTpktWriter>::initiate(
         tpkt_connection,
@@ -158,34 +192,8 @@ async fn try_iccp_calling_worker(
             implementation_information: None,
         },
     );
-    let (mms_reader, mms_writer) = RustyMmsInitiatorIsoStack::<TcpTpktReader, TcpTpktWriter>::new(acse_initiator, Default::default()).initiate().await?.split().await?;
-
-    let mms_association = RustyMmsServiceAssociationIsoStack::<TcpTpktReader, TcpTpktWriter>::new(mms_reader, mms_writer);
-    let mut iccp_association = RustyIccpAssociation::new(mms_association.clone());
-
-    event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone()))?;
-
-    loop {
-        select! {
-            message = notifier.recv() => match message {
-                Some(IccpAssociationWorkerMessage::Close) => return Ok(()),
-                None => return Ok(()),
-            },
-            messages = iccp_association.receive_message() => {
-                for message in messages? {
-                    match message {
-                        IccpMessage::Read(_read_operation) => {}
-                        IccpMessage::StartTransferSet(_start_transfer_set_operation) => todo!(),
-                        IccpMessage::CreateDataSet(_create_data_set_operation) => todo!(),
-                        IccpMessage::GetDataSetNames(_get_data_set_names_operation) => todo!(),
-                        IccpMessage::GetNextDsTransferSet(_get_next_ds_transfer_set_operation) => todo!(),
-                        IccpMessage::IccpTransferSetReport(_iccp_transfer_set_report) => todo!(),
-                        IccpMessage::MmsMessage(_mms_service_message) => todo!(),
-                    }
-                }
-            }
-        }
-    }
+    let (mms_reader, mms_writer) = RustyMmsInitiatorIsoStack::<TcpTpktReader, TcpTpktWriter>::new(acse_initiator, MmsRequestInformation { local_detail_calling: Some(1024 * 1024), ..Default::default() }).initiate().await?.split().await?;
+    Ok(Box::new(RustyMmsServiceAssociationIsoStack::<TcpTpktReader, TcpTpktWriter>::new(mms_reader, mms_writer)))
 }
 
 async fn iccp_called_worker(

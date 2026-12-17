@@ -88,5 +88,5 @@
 	</TableBody>
 </Table>
 
-<!-- <EditCalledAssociation bind:open={editIccpAssociation} existing={editIccpAssociationValue} onsuccess={(value: IccpAssociationReport) => onUpdate(value)}></EditCalledAssociation>
-<!-- <DeleteIccpAssociation bind:open={deleteIccpAssociation} existing={editIccpAssociationValue} onsuccess={(id: string) => onDelete(id)}></DeleteIccpAssociation> --> -->
+<!-- <EditCalledAssociation bind:open={editIccpAssociation} existing={editIccpAssociationValue} onsuccess={(value: IccpAssociationReport) => onUpdate(value)}></EditCalledAssociation> -->
+<!-- <DeleteIccpAssociation bind:open={deleteIccpAssociation} existing={editIccpAssociationValue} onsuccess={(id: string) => onDelete(id)}></DeleteIccpAssociation> -->
