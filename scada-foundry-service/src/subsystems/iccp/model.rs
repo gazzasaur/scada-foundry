@@ -28,7 +28,7 @@ pub struct IccpAssociationConfiguration {
 
     pub remote_points: HashMap<String, IccpPointConfiguration>,
     pub remote_devices: HashMap<String, IccpDeviceConfiguration>,
-    pub datasets: HashMap<String, IccpDataSetConfiguration>,
+    pub datasets: Vec<IccpDataSetConfiguration>,
 }
 
 impl IccpAssociationConfiguration {
@@ -90,7 +90,7 @@ impl IccpAssociationRequest {
             local_devices: HashMap::new(),
             remote_points: HashMap::new(),
             remote_devices: HashMap::new(),
-            datasets: HashMap::new(),
+            datasets: Vec::new(),
         }
     }
 
@@ -153,7 +153,7 @@ impl UpdateIccpAssociationRequest {
             local_devices: HashMap::new(),
             remote_points: HashMap::new(),
             remote_devices: HashMap::new(),
-            datasets: HashMap::new(),
+            datasets: Vec::new(),
         }
     }
 
@@ -306,27 +306,72 @@ pub struct IccpAssociationOperationalStatus {
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
-pub enum IccpPointConfiguration {
-    StateQ,
+#[serde(rename_all = "camelCase")]
+pub enum DataPointValidity {
+    Valid,
+    Held,
+    Suspect,
+    Invalid,
+}
+
+// TODO Verify the order against the standard
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum DataPointSource {
+    Telemetered,
+    Entered,
+    Calculated,
+    Estimated,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum DataPointNormal {
+    Normal,
+    Abnormal,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum DataPointTimestampQuality {
+    Valid,
+    Invalid,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum IccpPointConfiguration {
+    State {
+        state: u8,
+        validity: DataPointValidity,
+        current_source: DataPointSource,
+        normal_source: DataPointSource,
+        normal: DataPointNormal,
+        timestamp_quality: DataPointTimestampQuality,
+    },
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub enum IccpDeviceConfiguration {
     Binary,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
 pub enum IccpIdentifier {
     Vcc { name: String },
     Icc { domain: String, name: String },
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct IccpDataSetConfiguration {
     pub name: String,
-    pub points: HashMap<IccpIdentifier, IccpPointConfiguration>,
+    pub points: Vec<IccpPointConfiguration>,
     pub transfer_sets: Vec<IccpTransferSetConfiguration>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct IccpTransferSetConfiguration {}

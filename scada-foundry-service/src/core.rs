@@ -4,7 +4,6 @@ use tokio::sync::{
     RwLock,
     mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
-use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::{

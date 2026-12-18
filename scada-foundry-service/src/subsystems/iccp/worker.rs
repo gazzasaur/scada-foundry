@@ -118,7 +118,6 @@ async fn try_iccp_calling_worker(
     host: &String,
     port: u16,
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
-    association: Arc<RwLock<Vec<IccpDatasetOperationalReport>>>,
     state: Arc<RwLock<String>>,
     event_listener: UnboundedSender<ScadaFoundryEvent>,
     notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
