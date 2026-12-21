@@ -30,7 +30,7 @@ use tower_http::{
 use tracing::{error, warn};
 
 use crate::{
-    api::ScadaFoundryEvent::{self, AcseListenerReport}, config::acse::AcseListener, core::ScadaFoundrySystem, error::ScadaFoundryError, subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::{IccpAssociationOperationalReport, IccpAssociationRequest, UpdateIccpAssociationRequest}},
+    api::ScadaFoundryEvent::{self, AcseListenerReport}, config::acse::AcseListener, core::ScadaFoundrySystem, error::ScadaFoundryError, subsystems::{acse::model::AcseListenerOperationalReport, iccp::model::{IccpAssociationOperationalReport, IccpAssociationRequest, IccpDatasetOperationalReport, UpdateIccpAssociationRequest}},
 };
 
 /// SCADA Foundry Server
@@ -87,6 +87,7 @@ async fn main() -> Result<(), Error> {
         .route("/app/api/createiccpassociation", post(create_iccp_association))
         .route("/app/api/updateiccpassociation", post(update_iccp_association))
         .route("/app/api/deleteiccpassociation", post(delete_iccp_association))
+        .route("/app/api/fetchiccpdatasets", post(fetch_iccp_datasets))
         // .route("/app/api/createiccpassociation", post(fetch_iccp_dataset))
         // .route("/app/api/createiccpassociation", post(create_iccp_dataset))
         // .route("/app/api/createiccpassociation", post(fetch_iccp_datapoint))
@@ -210,6 +211,10 @@ async fn delete_iccp_association(State(context): State<ScadaFoundrySystem>, Json
         Err(_) => return Err(StatusCode::BAD_REQUEST),
     };
     ScadaFoundryResult::new(context.delete_iccp_association(association.id).await).into()
+}
+
+async fn fetch_iccp_datasets(State(context): State<ScadaFoundrySystem>) -> Result<Json<Vec<IccpDatasetOperationalReport>>, StatusCode> {
+    Ok(Json(context.list_iccp_datasets().await))
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, _user_agent: Option<TypedHeader<headers::UserAgent>>, ConnectInfo(_addr): ConnectInfo<SocketAddr>, State(context): State<ScadaFoundrySystem>) -> impl IntoResponse {

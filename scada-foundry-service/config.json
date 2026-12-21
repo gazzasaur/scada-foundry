@@ -7,7 +7,7 @@
           "acseListeners": [
             {
               "id": "8ee53c2c-f036-42ba-a443-36e018200397",
-              "name": "Ga2",
+              "name": "Gaz",
               "host": "0.0.0.0",
               "port": 10002
             }
@@ -52,7 +52,7 @@
               "localDevices": {},
               "remotePoints": {},
               "remoteDevices": {},
-              "datasets": {}
+              "datasets": []
             },
             {
               "id": "685273c4-157c-42f3-a52b-29fa4d2c581e",
@@ -90,7 +90,7 @@
               "localDevices": {},
               "remotePoints": {},
               "remoteDevices": {},
-              "datasets": {}
+              "datasets": []
             }
           ]
         }

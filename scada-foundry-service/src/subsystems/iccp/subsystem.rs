@@ -10,7 +10,7 @@ use tokio::sync::{
 };
 use tracing::warn;
 
-use crate::{api::ScadaFoundryEvent, subsystems::iccp::{model::IccpAssociationOperationalReport, worker::IccpAssociationWorker}};
+use crate::{api::ScadaFoundryEvent, subsystems::iccp::{model::{IccpAssociationOperationalReport, IccpDatasetOperationalReport}, worker::IccpAssociationWorker}};
 
 pub struct IccpSubsystem {
     event_listener: UnboundedSender<ScadaFoundryEvent>,
@@ -68,5 +68,13 @@ impl IccpSubsystem {
             }
             Entry::Vacant(_) => (),
         };
+    }
+
+    pub async fn list_datasets(&self) -> Vec<IccpDatasetOperationalReport> {
+        let mut reports = vec![];
+        for worker in self.associations.read().await.values() {
+            reports.push(worker.fetch_dataset_reports().await);
+        }
+        reports
     }
 }

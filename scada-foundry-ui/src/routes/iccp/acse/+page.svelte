@@ -15,9 +15,6 @@
 	let loading = $state(true);
 	let acseListeners = $state<Array<AcseListenerReport>>([]);
 
-	let listenerId = '';
-	let itemsBacklog = [];
-
 	function updateAcseListenerReport(report: AcseListenerReport, override: boolean) {
 		let existingReport = acseListeners.find((x) => x.id == report.id);
 
@@ -30,15 +27,7 @@
 		}
 	}
 
-	// TODO This may cause out of order updates. Need to process websocket events after fetch.
 	onMount(async () => {
-		listenerId = applicationContext.getScadaForgeStreamService().addListener((message) => {
-			if (message.kind != 'AcseListenerReportMessage') {
-				return;
-			}
-			updateAcseListenerReport(message.data, true);
-		});
-
 		try {
 			for (let report of await applicationContext.getScadaForgeRequestService().fetchAcseListeners()) {
 				updateAcseListenerReport(report, false);
@@ -46,12 +35,6 @@
 			loading = false;
 		} catch (e) {
 			console.log(e);
-		}
-	});
-
-	onDestroy(async () => {
-		if (!!listenerId) {
-			applicationContext.getScadaForgeStreamService().removeListener(listenerId);
 		}
 	});
 </script>

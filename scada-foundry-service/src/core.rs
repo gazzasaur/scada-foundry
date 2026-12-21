@@ -7,17 +7,12 @@ use tokio::sync::{
 use uuid::Uuid;
 
 use crate::{
-    api::ScadaFoundryEvent,
-    config::{ApplicationConfiguration, ApplicationConfigurationSubsystem, acse::AcseListener},
-    error::ScadaFoundryError,
-    subsystems::{
+    api::ScadaFoundryEvent, config::{ApplicationConfiguration, ApplicationConfigurationSubsystem, acse::AcseListener}, error::ScadaFoundryError, subsystems::{
         acse::{
             model::{AcseListenerOperationalReport, AcseListenerRegistration},
             subsystem::AcseSubsystem,
-        },
-        iccp::{
-            model::{IccpAssociationConfigurationSource, IccpAssociationOperationalReport, IccpAssociationRequest, UpdateIccpAssociationRequest},
-            subsystem::IccpSubsystem,
+        }, iccp::{
+            model::{IccpAssociationConfigurationSource, IccpAssociationOperationalReport, IccpAssociationRequest, IccpDatasetOperationalReport, UpdateIccpAssociationRequest}, subsystem::IccpSubsystem,
         },
     },
 };
@@ -367,5 +362,9 @@ impl ScadaFoundrySystem {
         acse_subsystem.deregister_with_listener(id.to_owned()).await;
         iccp_subsystem.close(id).await;
         Ok(())
+    }
+    
+    pub async fn list_iccp_datasets(&self) -> Vec<IccpDatasetOperationalReport> {
+        self.iccp_subsystem.read().await.list_datasets().await
     }
 }

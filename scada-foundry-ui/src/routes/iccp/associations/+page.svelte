@@ -3,10 +3,8 @@
 	import { A, Alert, Button, Card, Heading, Hr, Modal, P, Progressradial, Spinner, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { PlusOutline } from 'flowbite-svelte-icons';
 	import { getContext, onDestroy, onMount } from 'svelte';
-	import NewCallingAssociation from './EditCallingAssociation.svelte';
 	import { Tabs, TabItem } from 'flowbite-svelte';
 	import type { IccpAssociation, IccpAssociationReport } from '#lib/services/ScadaForgeRequestService';
-	import NewCalledAssociation from './EditCalledAssociation.svelte';
 	import CalledAssociationsTable from './CalledAssociationsTable.svelte';
 	import CallingAssociationsTable from './CallingAssociationsTable.svelte';
 	import EditCallingAssociation from './EditCallingAssociation.svelte';
@@ -36,15 +34,7 @@
 		}
 	}
 
-	// TODO This may cause out of order updates. Need to process websocket events after fetch.
 	onMount(async () => {
-		// associationId = applicationContext.getScadaForgeStreamService().addListener((message) => {
-		// 	if (message.kind != 'AcseListenerReportMessage') {
-		// 		return;
-		// 	}
-		// 	updateIccpAssociationReport(message.data, true);
-		// });
-
 		try {
 			for (let report of await applicationContext.getScadaForgeRequestService().fetchIccpAssociations()) {
 				updateIccpAssociationReport(report, false);
@@ -60,34 +50,6 @@
 			applicationContext.getScadaForgeStreamService().removeListener(associationId);
 		}
 	});
-
-	// // TODO This may cause out of order updates. Need to process websocket events after fetch.
-	// onMount(async () => {
-	// 	listenerId = applicationContext.getScadaForgeStreamService().addListener((message) => {
-	// 		if (message.kind != 'IccpAssociationStateMessage') {
-	// 			return;
-	// 		}
-	// 		let association = associations.find((state) => state.association.id == message.data.association.id);
-	// 		if (!association) {
-	// 			associations.push(message.data);
-	// 		} else {
-	// 			Object.assign(association, { ...message.data });
-	// 		}
-	// 	});
-
-	// 	try {
-	// 		associations = await applicationContext.getScadaForgeRequestService().fetchIccpAssociations();
-	// 		loading = false;
-	// 	} catch (e) {
-	// 		console.log(e);
-	// 	}
-	// });
-
-	// onDestroy(async () => {
-	// 	if (!!listenerId) {
-	// 		applicationContext.getScadaForgeStreamService().removeListener(listenerId);
-	// 	}
-	// });
 </script>
 
 <div class="p-10">

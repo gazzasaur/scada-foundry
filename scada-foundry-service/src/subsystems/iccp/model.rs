@@ -250,10 +250,18 @@ pub struct IccpDatapointOperationalReport {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
+pub enum IccpDatasetSourceOperationalReport {
+    Client,
+    Server,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct IccpDatasetOperationalReport {
     pub id: String,
     pub name: String,
     pub association: String,
+    pub source: IccpDatasetSourceOperationalReport,
 
     pub enabled: bool,
 

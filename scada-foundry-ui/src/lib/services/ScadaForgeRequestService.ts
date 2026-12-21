@@ -64,11 +64,17 @@ export interface CalledIccpAssociationOperationalSource {
 	listenerName: string;
 }
 
+export interface EntitiyIdentifier {
+	id: string;
+	name: string;
+}
+
 export interface CallingIccpAssociationOperationalSource {
 	host: string;
 	port: number;
 }
 
+export type IccpDatasetOperationalSource = { client: EntitiyIdentifier } | { server: EntitiyIdentifier };
 export type IccpAssociationOperationalSource = { called: CalledIccpAssociationOperationalSource } | { calling: CallingIccpAssociationOperationalSource };
 
 export interface CreateIccpAssociationRequest {
@@ -115,6 +121,22 @@ export interface IccpAssociationReport {
 
 	localDataCenterParameters: AcseIdentityParameters;
 	remoteDataCenterParameters: AcseIdentityParameters;
+
+	status: OperationalStatus;
+}
+
+export interface IccpDatasetOperationalReport {
+	id: string;
+	name: string;
+	association: string;
+	source: "client" | "server";
+
+    enabled: boolean;
+
+    interval?: number;
+    integrity?: number;
+    report_by_exception: boolean;
+    report_on_object_change: boolean;
 
 	status: OperationalStatus;
 }
@@ -166,12 +188,8 @@ export class ScadaForgeRequestService {
 		return await this.postWithoutResult(`${this.url}/deleteiccpassociation`, { id: id });
 	}
 
-	public async fetchIccpDatapoints(): Promise<Array<IccpAssociation>> {
-		return (await (await fetch(`${this.url}/fetchiccpdatapoints`)).json()) as Array<IccpDataPoint>;
-	}
-
-	public async fetchIccpDataPoints(): Promise<Array<IccpDataPoint>> {
-		return (await (await fetch(`${this.url}/fetchiccpdatapoints`)).json()) as Array<IccpDataPoint>;
+	public async fetchIccpDatasets(): Promise<Array<IccpDatasetOperationalReport>> {
+		return this.fromJson(await (await fetch(`${this.url}/fetchiccpdatasets`)).text()) as Array<IccpDatasetOperationalReport>;
 	}
 
 	public async createIccpDataPoint(dataPoint: IccpDataPoint): Promise<void> {
