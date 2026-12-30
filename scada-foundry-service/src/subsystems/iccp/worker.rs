@@ -6,9 +6,9 @@ use rusty_acse::{AcseRequestInformation, AeQualifier, ApTitle, RustyOsiSingleVal
 use rusty_copp::{CoppConnectionInformation, RustyCoppInitiatorIsoStack};
 use rusty_cosp::{CospProtocolInformation, RustyCospInitiatorIsoStack};
 use rusty_cotp::{CotpProtocolInformation, RustyCotpConnection};
-use rusty_iccp::{IccpAssociation, IccpMessage, RustyIccpAssociation};
+use rusty_iccp::{IccpAssociation, IccpMessage, IccpScopedIdentifier, RustyIccpAssociation, SupportedFeatures};
 use rusty_mms::{MmsConnection, MmsInitiator, MmsRequestInformation, RustyMmsInitiatorIsoStack};
-use rusty_mms_service::{MmsServiceAssociation, RustyMmsServiceAssociationIsoStack};
+use rusty_mms_service::{MmsServiceAssociation, RustyMmsServiceAssociationIsoStack, data::Identity, message::MmsServiceMessage};
 use rusty_tpkt::{TcpTpktConnection, TcpTpktReader, TcpTpktWriter};
 use tokio::{
     select,
@@ -17,10 +17,13 @@ use tokio::{
         mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     },
 };
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::{
-    api::ScadaFoundryEvent, subsystems::iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus, IccpDatasetOperationalReport},
+    api::ScadaFoundryEvent,
+    config::acse,
+    error::ScadaFoundryError,
+    subsystems::iccp::model::{IccpAssociationOperationalReport, IccpAssociationOperationalSource, IccpAssociationOperationalStatus, IccpDatasetOperationalReport},
 };
 
 pub struct IccpAssociationState {
@@ -78,6 +81,10 @@ impl IccpAssociationWorker {
         let _ = self.notifier.send(IccpAssociationWorkerMessage::Close);
         self.notifier.closed().await;
     }
+
+    pub(crate) async fn fetch_dataset_reports(&self) -> IccpDatasetOperationalReport {
+        todo!()
+    }
 }
 
 async fn iccp_calling_worker(
@@ -127,30 +134,16 @@ async fn try_iccp_calling_worker(
         _ = tokio::time::sleep(Duration::from_secs(10)) => { return Ok(()) }
         _ = notifier.recv() => { return Ok(()) }
     };
-    let mut iccp_association = RustyIccpAssociation::new(mms_association.clone());
 
-    *state.write().await = "Connected".into();
+    *state.write().await = "Negotiating".into();
     event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone()))?;
+
+    let (client_notifier_sender, mut client_notifier_receiver) = unbounded_channel();
 
     loop {
         select! {
-            message = notifier.recv() => match message {
-                Some(IccpAssociationWorkerMessage::Close) => return Ok(()),
-                None => (),
-            },
-            messages = iccp_association.receive_message() => {
-                for message in messages? {
-                    match message {
-                        IccpMessage::Read(_read_operation) => {}
-                        IccpMessage::StartTransferSet(_start_transfer_set_operation) => todo!(),
-                        IccpMessage::CreateDataSet(_create_data_set_operation) => todo!(),
-                        IccpMessage::GetDataSetNames(_get_data_set_names_operation) => todo!(),
-                        IccpMessage::GetNextDsTransferSet(_get_next_ds_transfer_set_operation) => todo!(),
-                        IccpMessage::IccpTransferSetReport(_iccp_transfer_set_report) => todo!(),
-                        IccpMessage::MmsMessage(_mms_service_message) => todo!(),
-                    }
-                }
-            }
+            res = try_iccp_client_worker_connected(mms_association.clone(), association.clone(), state.clone(), event_listener.clone(), &mut client_notifier_receiver) => res?,
+            res = try_iccp_server_worker_connected(mms_association.clone(), association.clone(), state.clone(), None, event_listener.clone(), notifier, &client_notifier_sender) => res?,
         }
     }
 }
@@ -198,7 +191,7 @@ async fn try_iccp_calling_worker_connect(host: &String, port: u16, association: 
 async fn iccp_called_worker(
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
     state: Arc<RwLock<String>>,
-    _acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>,
+    mut acse_receiver: UnboundedReceiver<Box<dyn MmsServiceAssociation>>,
     mut event_listener: UnboundedSender<ScadaFoundryEvent>,
     mut notifier: UnboundedReceiver<IccpAssociationWorkerMessage>,
 ) {
@@ -210,7 +203,7 @@ async fn iccp_called_worker(
             Err(_) => return,
         }
 
-        match try_iccp_worker(association.clone(), state.clone(), &mut event_listener, &mut notifier).await {
+        match try_iccp_called_worker(association.clone(), state.clone(), &mut acse_receiver, &mut event_listener, &mut notifier).await {
             Ok(()) => return,
             Err(e) => {
                 error!("{e}");
@@ -229,29 +222,127 @@ async fn iccp_called_worker(
     }
 }
 
-async fn try_iccp_worker(
+async fn try_iccp_called_worker(
     association: Arc<RwLock<IccpAssociationOperationalReport>>,
     state: Arc<RwLock<String>>,
+    mut acse_receiver: &mut UnboundedReceiver<Box<dyn MmsServiceAssociation>>,
     event_listener: &mut UnboundedSender<ScadaFoundryEvent>,
     notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
 ) -> Result<(), anyhow::Error> {
-    *state.write().await = "Opening".into();
-    // TODO registrations
+    *state.write().await = "Listening".into();
     match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone())) {
         Ok(()) => (),
         Err(_) => return Ok(()),
     }
 
-    *state.write().await = "Listening".into();
-    // TODO Registrations
-    match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone())) {
-        Ok(()) => (),
-        Err(_) => return Ok(()),
-    }
+    let (client_notifier_sender, mut client_notifier_receiver) = unbounded_channel();
 
     loop {
         tokio::select! {
-            _ = notifier.recv() => return Ok(())
+            connection_result = acse_receiver.recv() => {
+                match connection_result {
+                    Some(connection) => {
+                        tokio::select! {
+                            res = try_iccp_client_worker_connected(connection.clone(), association.clone(), state.clone(), event_listener.clone(), &mut client_notifier_receiver) => res?,
+                            res = try_iccp_server_worker_connected(connection.clone(), association.clone(), state.clone(), Some(&mut acse_receiver), event_listener.clone(), notifier, &client_notifier_sender) => res?,
+                        }
+                    }
+                   _ => return Ok(()),
+                };
+            }
+            _ = notifier.recv() => return Ok(()),
+        };
+    }
+}
+
+async fn try_iccp_client_worker_connected(
+    connection: Box<dyn MmsServiceAssociation>,
+    association: Arc<RwLock<IccpAssociationOperationalReport>>,
+    state: Arc<RwLock<String>>,
+    event_listener: UnboundedSender<ScadaFoundryEvent>,
+    notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
+) -> Result<(), anyhow::Error> {
+    *state.write().await = "Negotiating".into();
+    match event_listener.send(ScadaFoundryEvent::IccpServerAssociationReport(association.read().await.clone())) {
+        Ok(()) => (),
+        Err(_) => return Ok(()),
+    }
+
+    let mut iccp_connection = RustyIccpAssociation::new(connection);
+    let connection_parameters = iccp_connection.get_iccp_connection_parameters(association.read().await.remote_domain.clone()).await?;
+    if connection_parameters.bilateral_table != association.read().await.remote_bilateral_table_id {
+        return Err(ScadaFoundryError::ApplicationError("Bilateral tables do not match".into()))?;
+    }
+    if format!("{}.{:0>2}", connection_parameters.version.0, connection_parameters.version.1) != association.read().await.version {
+        return Err(ScadaFoundryError::ApplicationError("Versions do not match".into()))?;
+    }
+    // TODO Supported Features
+    select! {
+        _ = notifier.recv() => return Err(ScadaFoundryError::ApplicationError("Reconnecting".into()))?,
+    }
+}
+
+async fn try_iccp_server_worker_connected(
+    connection: Box<dyn MmsServiceAssociation>,
+    association: Arc<RwLock<IccpAssociationOperationalReport>>,
+    state: Arc<RwLock<String>>,
+    acse_receiver: Option<&mut UnboundedReceiver<Box<dyn MmsServiceAssociation>>>,
+    event_listener: UnboundedSender<ScadaFoundryEvent>,
+    notifier: &mut UnboundedReceiver<IccpAssociationWorkerMessage>,
+    _client_notifier: &UnboundedSender<IccpAssociationWorkerMessage>,
+) -> Result<(), anyhow::Error> {
+    // Create a dummp queue if this is a client. This is cheap to do and allows us to reuse the code.
+    let (_, mut local_acse_receiver) = unbounded_channel();
+    let monitored_acse_receiver = match acse_receiver {
+        Some(x) => x,
+        None => &mut local_acse_receiver,
+    };
+
+    let mut iccp_connection = RustyIccpAssociation::new(connection);
+    loop {
+        tokio::select! {
+            iccp_message = iccp_connection.receive_message() => {
+                match iccp_message {
+                    Ok(messages) => {
+                        warn!("{}", messages.len());
+                        for message in messages {
+                            match message {
+                                IccpMessage::StartTransferSet(start_transfer_set_operation) => todo!(),
+                                IccpMessage::CreateDataSet(create_data_set_operation) => todo!(),
+                                IccpMessage::GetDataSetNames(get_data_set_names_operation) => todo!(),
+                                IccpMessage::GetNextDsTransferSet(get_next_ds_transfer_set_operation) => todo!(),
+                                IccpMessage::IccpTransferSetReport(iccp_transfer_set_report) => todo!(),
+                                IccpMessage::MmsMessage(mms_service_message) => match mms_service_message {
+                                    MmsServiceMessage::ConcludeRequest => (),
+                                    MmsServiceMessage::ConcludeResponse => (),
+                                    MmsServiceMessage::CompleteConcludeRequest => (),
+                                    MmsServiceMessage::CompleteConcludeResponse => (),
+                                    MmsServiceMessage::Identify(mms_message) => mms_message.respond(Identity { vendor_name: "Gaz".into(), model_name: "Gaz".into(), revision:"Gaz".into(), abstract_syntaxes: None }).await?,
+                                    _ => (), // Everything else should be managed a thte ICCP layer. Drop this which should return an MMS error.
+                                },
+                                IccpMessage::Read(read_operation) => todo!(),
+                                IccpMessage::GetVersion(operation) => {
+                                    operation.success((2008, 08)).await;
+                                },
+                                IccpMessage::GetSupportedFeatures(operation) => {
+                                    operation.success(SupportedFeatures::default()).await;
+                                }
+                                IccpMessage::GetBilateralTableId(operation) => {
+                                    if operation.domain() == &association.read().await.local_domain {
+                                        operation.success(association.read().await.local_bilateral_table_id.clone()).await
+                                    }
+                                },
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        error!("ICCP Server Error: {:?}", e);
+                        return Err(e)?;
+                    }
+                }
+            }
+            _ = monitored_acse_receiver.recv() => (), // Drop it as we are already connected.
+            _ = notifier.recv() => return Err(ScadaFoundryError::ApplicationError("Reconnecting".into()))?,
         };
     }
 }

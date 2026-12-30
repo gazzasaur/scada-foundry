@@ -318,8 +318,10 @@ impl ScadaFoundrySystem {
         if let Some(_) = configuration.iccp.associations.iter().find(|x| x.name == iccp_request.name && x.id != iccp_request.id) {
             return Err(ScadaFoundryError::ApplicationError(format!("An ICCP association already exists with the name {}.", iccp_request.name)));
         }
-        configuration.iccp.associations.retain_mut(|x| x.id != iccp_request.id);
-        configuration.iccp.associations.push(iccp_request.generate_config());
+        let Some(existing_association) = configuration.iccp.associations.extract_if(.., |x| x.id == iccp_request.id).last() else {
+            return Err(ScadaFoundryError::ApplicationError("Failed to update non-existing association".into()))
+        };
+        configuration.iccp.associations.push(iccp_request.generate_config(existing_association));
         Ok(iccp_subsystem.create_or_update_association(iccp_request.generate_report(None), None).await)
     }
 
@@ -341,8 +343,10 @@ impl ScadaFoundrySystem {
             },
             None => None,
         };
-        configuration.iccp.associations.retain_mut(|x| x.id != iccp_request.id);
-        configuration.iccp.associations.push(iccp_request.generate_config());
+        let Some(existing_association) = configuration.iccp.associations.extract_if(.., |x| x.id != iccp_request.id).last() else {
+            return Err(ScadaFoundryError::ApplicationError("Failed to update non-existing association".into()))
+        };
+        configuration.iccp.associations.push(iccp_request.generate_config(existing_association));
 
         let acse_receiver = match &acse_id {
             Some(acse_id) => {

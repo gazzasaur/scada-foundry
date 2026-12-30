@@ -16,14 +16,14 @@
         "iccp": {
           "associations": [
             {
-              "id": "462accf0-d5e6-4456-b866-fbe9d73ce2c0",
-              "name": "Gaz4",
+              "id": "31e3c40f-ca02-4d9c-84ca-835eb78ef554",
+              "name": "Gaz Calling",
               "enabled": true,
               "version": "2000.08",
-              "localDomain": "ASD2",
-              "remoteDomain": "ASD",
-              "localBilateralTableId": "ASD",
-              "remoteBilateralTableId": "ASD",
+              "localDomain": "GAZ_CALLING",
+              "remoteDomain": "GAZ_CALLED",
+              "localBilateralTableId": "GAZ",
+              "remoteBilateralTableId": "GAZ",
               "source": {
                 "calling": {
                   "host": "127.0.0.1",
@@ -48,19 +48,18 @@
                   "aeQualifier": 1234
                 }
               },
-              "localPoints": {},
-              "localDevices": {},
-              "remotePoints": {},
-              "remoteDevices": {},
-              "datasets": []
+              "localPoints": [],
+              "localDevices": [],
+              "remoteDevices": [],
+              "remoteDatasets": []
             },
             {
-              "id": "685273c4-157c-42f3-a52b-29fa4d2c581e",
-              "name": "Gazza Called 2",
+              "id": "fbf9fecc-c406-44bf-9f63-c2d5896b989b",
+              "name": "Gaz Called",
               "enabled": true,
               "version": "2000.08",
-              "localDomain": "GAZ",
-              "remoteDomain": "GAZ",
+              "localDomain": "GAZ_CALLED",
+              "remoteDomain": "GAZ_CALLING",
               "localBilateralTableId": "GAZ",
               "remoteBilateralTableId": "GAZ",
               "source": {
@@ -86,11 +85,10 @@
                   "aeQualifier": 1234
                 }
               },
-              "localPoints": {},
-              "localDevices": {},
-              "remotePoints": {},
-              "remoteDevices": {},
-              "datasets": []
+              "localPoints": [],
+              "localDevices": [],
+              "remoteDevices": [],
+              "remoteDatasets": []
             }
           ]
         }

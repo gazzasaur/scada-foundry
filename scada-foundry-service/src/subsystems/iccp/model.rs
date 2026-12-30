@@ -23,12 +23,11 @@ pub struct IccpAssociationConfiguration {
     pub local_data_center_parameters: AcseIdentityParameters,
     pub remote_data_center_parameters: AcseIdentityParameters,
 
-    pub local_points: HashMap<String, IccpPointConfiguration>,
-    pub local_devices: HashMap<String, IccpDeviceConfiguration>,
+    pub local_points: Vec<IccpPointConfiguration>,
+    pub local_devices: Vec<IccpDeviceConfiguration>,
 
-    pub remote_points: HashMap<String, IccpPointConfiguration>,
-    pub remote_devices: HashMap<String, IccpDeviceConfiguration>,
-    pub datasets: Vec<IccpDataSetConfiguration>,
+    pub remote_devices: Vec<IccpDeviceConfiguration>,
+    pub remote_datasets: Vec<IccpDataSetConfiguration>,
 }
 
 impl IccpAssociationConfiguration {
@@ -86,11 +85,10 @@ impl IccpAssociationRequest {
             local_data_center_parameters: self.local_data_center_parameters.to_owned(),
             remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
 
-            local_points: HashMap::new(),
-            local_devices: HashMap::new(),
-            remote_points: HashMap::new(),
-            remote_devices: HashMap::new(),
-            datasets: Vec::new(),
+            local_points: Vec::new(),
+            local_devices: Vec::new(),
+            remote_devices: Vec::new(),
+            remote_datasets: Vec::new(),
         }
     }
 
@@ -135,7 +133,7 @@ pub struct UpdateIccpAssociationRequest {
 }
 
 impl UpdateIccpAssociationRequest {
-    pub fn generate_config(&self) -> IccpAssociationConfiguration {
+    pub fn generate_config(&self, original: IccpAssociationConfiguration) -> IccpAssociationConfiguration {
         IccpAssociationConfiguration {
             id: self.id.to_owned(),
             name: self.name.to_owned(),
@@ -149,11 +147,10 @@ impl UpdateIccpAssociationRequest {
             local_data_center_parameters: self.local_data_center_parameters.to_owned(),
             remote_data_center_parameters: self.remote_data_center_parameters.to_owned(),
 
-            local_points: HashMap::new(),
-            local_devices: HashMap::new(),
-            remote_points: HashMap::new(),
-            remote_devices: HashMap::new(),
-            datasets: Vec::new(),
+            local_points: original.local_points,
+            local_devices: original.local_devices,
+            remote_devices: original.remote_devices,
+            remote_datasets: original.remote_datasets,
         }
     }
 
